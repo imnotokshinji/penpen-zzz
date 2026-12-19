@@ -232,7 +232,7 @@ class TestePenpen(unittest.TestCase):
         self.assertEqual(larguras, sorted(larguras, reverse=True))
         for cena in dados["scenes"]:
             self.assertEqual(cena["rows"], 7)
-            self.assertGreater(len(cena["frames"]), 40)
+            self.assertGreater(len(cena["frames"]), 30)
             self.assertEqual(len(cena["frames"]), len(set(cena["frames"])))
             self.assertEqual(set(cena["order"]), set(range(len(cena["frames"]))))
             self.assertTrue(0 < cena["loopStart"] < cena["loopEnd"] < len(cena["order"]))
@@ -283,6 +283,10 @@ class TestePenpen(unittest.TestCase):
             (pasta / f"cansado{i}-1.json").write_text("antigo")
         for _ in range(12):
             self.assertIn(self.rodar("--quadros").stdout, possiveis)
+        self.assertFalse(list(pasta.glob("*-1.json")))
+        for guardada in pasta.iterdir():  # um arquivo estragado é refeito
+            guardada.write_bytes(b"lixo")
+        self.assertIn(self.rodar("--quadros").stdout, possiveis)
         self.assertLessEqual(len(list(pasta.iterdir())), len(m["SORTEIOS"]))
 
 

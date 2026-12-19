@@ -172,19 +172,27 @@ LEITE = [".W.", "WWW", "DDD", "WWW"]
 RAMIEL = ["...t...", "..tDt..", ".tDDDn.", "tDDDnnn", ".DDnnn.", "..Dnn..", "...n..."]
 MASCARA_DO_ANJO = ["..WWW..", ".WWWWW.", "WPPWPPW", "WWWWWWW", "..WWW..", "...W..."]
 EVA_01 = ["...B...", "...B...", ".BBBBB.", "BBBNBBB", "BYYBYYB", "BBBBBBB", ".NNBNN.", "..BBB.."]
-LANCA_DE_LONGINUS = ["VVVVV......", ".....VVVVVV", "VVVVV......"]
+LANCA_DE_LONGINUS = ["V...V", "V...V", "V...V", "V...V", ".V.V.", "..V..", "..V..", "..V..",
+                     "..V..", "..V..", "..V..", "..V..", "..V.."]
 WALKMAN_DO_SHINJI = ["FFFFFFF", "FPPPPPF", "FPWPWPF", "FPPPPPF", "FFFVFFF"]
-MONOLITO_DA_SEELE = ["KKKKK", "KVVVK", "KKKKK", "KVKVK", "KVKVK", "KKKKK", "KVVVK", "KKKKK"]
-PLUG_DE_ENTRADA = [".WWWWWWWW", "WWVVWWWWF", ".WWWWWWWW"]
+MONOLITO_DA_SEELE = ["LLLLL", "LVVVL", "LPPPL", "LVPVL", "LVPVL", "LPPPL", "LVVVL", "LPPPL",
+                     "LPPPL", "LLLLL"]
+PLUG_DE_ENTRADA = [".WWW.", "WWWWW", "WVVVW", "WWWWW", "WWWWW", "WWWWW", "WFFFW", ".FFF."]
 CAMPO_AT = ["...aaa...", "..a...a..", ".a.aaa.a.", "a.a...a.a", "a.a.a.a.a", "a.a...a.a",
             ".a.aaa.a.", "..a...a..", "...aaa..."]
-# Cada mensagem sorteia um conjunto. No último, a geladeira tem um Campo A.T.
-SORTEIOS = [
-    (PEIXE, RAMIEL, WALKMAN_DO_SHINJI),
-    (MACA, LANCA_DE_LONGINUS, MASCARA_DO_ANJO),
-    (LEITE, EVA_01, MONOLITO_DA_SEELE),
-    (PEIXE, PLUG_DE_ENTRADA, CAMPO_AT),
-]
+NOTA = ["tt", "t.", "t."]
+ESTRELAS = ["Y...Y", "..Y.."]
+FUMACA = [".L.", "L.L"]
+# Rostos de lado para as reações.
+SORRINDO = {4: "..RRRKWPPWK...", 5: "R.RRKKPWWPYYYY"}
+ASSUSTADO = {3: "RRRRRRWWWWK...", 4: "..RRRKWWPWK...", 5: "R.RRKKWWWWYYYY"}
+DE_MASCARA = {0: "R...KKKKK.....", 1: "RR.KKKKKKK....", 2: ".RRRRKKWWWW...", 3: "RRRRRWWWWWWW..",
+              4: "..RRRWPPWWWWW.", 5: "R.RRKWPPWWWWWW", 6: "...KKWWWWWW..."}
+CHAMUSCADO = str.maketrans({"W": "L", "R": "r", "Y": "O", "S": "F", "T": "F", "u": "n", "a": "d",
+                            "G": "W", "V": "W"})
+# Cada mensagem sorteia uma comida e um easter egg, com a reação do Pen Pen.
+SORTEIOS = [(PEIXE, "ramiel"), (MACA, "walkman"), (LEITE, "lanca"), (PEIXE, "mascara"),
+            (MACA, "eva"), (LEITE, "monolito"), (PEIXE, "plug"), (MACA, "campo_at")]
 INTERROGACAO = ["ttt", "..t", ".t.", "...", ".t."]
 EXCLAMACAO = ["Y", "Y", "Y", ".", "Y"]
 # (uso livre acima de, nome, linhas do rosto que mudam)
@@ -400,7 +408,7 @@ def desenhar(tela, pixels, x, y):
                 tela[y + i][x + j] = pixel
 
 
-def de_lado(nome, fase=None, latinha=False, pulo=False, fucando=None):
+def de_lado(nome, fase=None, latinha=False, pulo=False, fucando=None, reacao=None):
     """O pinguim de lado, virado para a direita. Sem "fase", ele está parado.
 
     "fucando" é (avanço, descida) da cabeça e a posição da asa."""
@@ -431,6 +439,8 @@ def de_lado(nome, fase=None, latinha=False, pulo=False, fucando=None):
     # A cabeça vai um pouco à frente quando o pé toca o chão: é o gingado.
     balanco = 0 if parado else (1, 1, 0, 0)[fase % 4]
     rosto = ROSTOS_DE_LADO[nome][2]
+    if reacao and (not capa or len(reacao) == 7):  # os óculos só saem para a máscara
+        rosto = {**rosto, **reacao}
     cabeca = [rosto.get(i, linha) for i, linha in enumerate(ANDANDO[:7])]
     desenhar(tela, cabeca, 2 + balanco + avanco + (1 if capa else 0), y + descida)
     if latinha:
@@ -458,22 +468,85 @@ def andando(livre, passo, corpo):
     return ["." * posicao + linha + "." * (CAMINHO - posicao) for linha in pixels]
 
 
+def reagir(nome, egg, i, chao):
+    """A reação a um easter egg no instante i, de 0 a 25.
+
+    Devolve o pinguim, virado para o easter egg, quanto ele recua e os desenhos
+    em volta: (pixels, x, y), com x a partir do lugar do easter egg."""
+    def pinguim(**opcoes):
+        return espelhar(de_lado(nome, **opcoes))
+
+    treme = i % 2
+    if egg == "ramiel":  # carrega, atira e o deixa chamuscado
+        y = 3 + (i // 4) % 2
+        brilho = [[("W" if i % 2 else "t") * 3] * 3] if 5 <= i < 14 else []
+        extras = [(RAMIEL, 0, y)] + [(b, 2, y + 2) for b in brilho]
+        if 9 <= i < 14:
+            extras.append((["t" * 8, "W" * 8, "t" * 8], 5, y + 2))
+        if i < 9:
+            return pinguim(reacao=ASSUSTADO if i >= 5 else None), 0, extras
+        queimado = [linha.translate(CHAMUSCADO) for linha in pinguim()]
+        if i >= 14:
+            extras.append((FUMACA, 18, 1 - (i // 3) % 2))
+        return queimado, treme if i < 14 else 0, extras
+    if egg == "walkman":  # dança ao som da fita
+        extras = [(WALKMAN_DO_SHINJI, 0, chao - 5)]
+        extras += [(NOTA, 1 + 4 * k, 7 - (i + 4 * k) % 8) for k in range(2)]
+        return pinguim(reacao=SORRINDO, pulo=i % 6 >= 3, fucando=(i // 3 % 2, 0, i // 3 % 3)), 0, extras
+    if egg == "lanca":  # ela crava no chão, tremendo, e ele pula de susto
+        lanca = (LANCA_DE_LONGINUS, 2 + (treme if i < 8 else 0), chao - 13)
+        susto = [(EXCLAMACAO, 11 + min(i, 4), 0)] if i < 14 else []
+        return pinguim(reacao=ASSUSTADO, pulo=i < 8 and i % 4 < 2), min(i, 4), [lanca, *susto]
+    if egg == "mascara":  # veste a máscara e se exibe
+        if i < 5:
+            return pinguim(), 0, [(MASCARA_DO_ANJO, 1 + i, chao - 6 - i)]
+        return pinguim(reacao=DE_MASCARA, pulo=i % 8 >= 6, fucando=(0, 0, i // 3 % 3)), 0, []
+    if egg == "eva":  # os olhos acendem, ele ruge e o Pen Pen treme
+        acesa = [linha.replace("Y", "V" if i % 4 < 2 else "W") for linha in EVA_01]
+        ruge = i >= 6
+        extras = [(acesa if ruge else EVA_01, 1 + (treme if ruge else 0), chao - 8)]
+        if ruge:
+            extras.append((["V..", ".V.", "V.."], 9, chao - 6))
+        return pinguim(reacao=ASSUSTADO if ruge else None), 2 + treme if ruge else 0, extras
+    if egg == "monolito":  # os monólitos surgem do chão, e ele não entende nada
+        extras = [(MONOLITO_DA_SEELE, 6 * k, max(chao - 10, chao - 2 * (i - 5 * k)))
+                  for k in range(2) if i > 5 * k]
+        if i >= 12:
+            extras.append((INTERROGACAO, 22, 0))
+        return pinguim(fucando=(i // 6 % 2, 0, 1)), 2, extras
+    # plug: acende e decola, e ele acompanha aos pulos
+    subida = max(0, i - 8)
+    y = chao - 8 - subida * subida // 4
+    fogo = [(["YaY", ".a."] if treme else [".Y.", "aYa"], 2, y + 8)] if i >= 5 else []
+    festa = i >= 10
+    return (pinguim(reacao=SORRINDO if festa else None, pulo=festa and i % 4 < 2), 0,
+            [(PLUG_DE_ENTRADA, 1, y), *fogo])
+
+
 def cena_da_geladeira(nome, percurso, sorteio=0):
     """A cena do mod: (quadros, início e fim do trecho que se repete).
 
     Ele anda até a geladeira e a abre; fuça, em repetição, enquanto o Claude pensa;
     e, quando a resposta chega, acha a cerveja e comemora."""
     quadros = []
+    chao = 14
+    comida, egg = SORTEIOS[sorteio]
     x_geladeira = percurso + LARGURA
     perto = x_geladeira - 12  # com a cabeça dentro da geladeira
+    virado = perto - 6  # onde ele fica quando se vira para o easter egg
+    palco = virado - 10  # onde o easter egg cai
 
     def quadro(pinguim, x, aberta=True, extras=()):
-        tela = [["."] * (x_geladeira + len(GELADEIRA[0])) for _ in range(14)]
+        tela = [["."] * (x_geladeira + len(GELADEIRA[0])) for _ in range(chao)]
         desenhar(tela, GELADEIRA_ABERTA if aberta else GELADEIRA, x_geladeira, 0)
         desenhar(tela, pinguim, x, 0)
         for extra in extras:
             desenhar(tela, *extra)
         quadros.append(["".join(linha) for linha in tela])
+
+    def fucar(i, extras=()):
+        avanco, descida = ((1, 0), (2, 1), (2, 2), (1, 1))[i // 3 % 4]
+        quadro(de_lado(nome, fucando=(avanco, descida, 2 if i // 2 % 2 else 0)), perto, extras=extras)
 
     for x in range(percurso):
         quadro(de_lado(nome, x), x, aberta=False)
@@ -481,24 +554,27 @@ def cena_da_geladeira(nome, percurso, sorteio=0):
         quadro(de_lado(nome), percurso, aberta=i >= 2)
     inicio = len(quadros)
 
-    for i in range(64):
-        if i >= 34 and SORTEIOS[sorteio][2] is CAMPO_AT:  # é empurrado para fora
-            recuo = min(13, i - 34)
-            campo = [(CAMPO_AT, x_geladeira - 7, 2)] if i % 6 < 4 else []
-            quadro(de_lado(nome, pulo=i < 40), perto - recuo, extras=campo)
-            continue
-        if i >= 50:  # para, olha para trás e pensa: "cadê?"
-            quadro(espelhar(de_lado(nome)), perto - 6, extras=[(INTERROGACAO, perto - 5, 0)])
-            continue
-        avanco, descida = ((1, 0), (2, 1), (2, 2), (1, 1))[i // 3 % 4]
-        voando = []
-        for lancamento, coisa in zip((4, 19, 34), SORTEIOS[sorteio]):
-            t = i - lancamento
-            if 0 <= t < 15:  # sobe, passa por cima dele e cai no chão
-                voando.append((coisa, x_geladeira - 2 - round(2.2 * t),
-                               round(5 - 1.7 * t + 0.16 * t * t)))
-        quadro(de_lado(nome, fucando=(avanco, descida, 2 if i // 2 % 2 else 0)), perto,
-               extras=voando)
+    for i in range(20):  # joga a comida por cima do ombro
+        t = i - 4
+        voando = [(comida, x_geladeira - 2 - round(2.2 * t), round(5 - 1.7 * t + 0.16 * t * t))]
+        fucar(i, voando if 0 <= t < 15 else ())
+    if egg == "campo_at":  # tenta entrar três vezes, e o campo o rebate
+        for i in range(34):
+            t = i % 11
+            if i == 33:
+                break
+            x = virado - 8 + (t if t < 7 else 7 - 2 * (t - 6))
+            campo = [(CAMPO_AT, x_geladeira - 4, 2)] if 6 <= t < 10 else []
+            if t >= 8:
+                campo.append((ESTRELAS, max(0, x) + 6, 0))
+            quadro(de_lado(nome, i if t < 7 else None, reacao=ASSUSTADO if t >= 7 else None),
+                   max(0, x), extras=campo)
+    else:
+        for i in range(26):
+            pinguim, recuo, extras = reagir(nome, egg, i, chao)
+            quadro(pinguim, virado + recuo, extras=[(d, palco + x, y) for d, x, y in extras])
+    for i in range(8):
+        fucar(i)
     fim = len(quadros)
 
     for i in range(30):  # achou!
@@ -580,18 +656,21 @@ def cenas_em_json(nome, sorteio):
 
 def cenas_guardadas(nome, sorteio):
     """Como cenas_em_json, mas desenha só na primeira vez; mudar o programa refaz."""
+    import zlib
     pasta = ARQUIVO.with_suffix(".cenas")
+    versao = f"-{os.stat(__file__).st_mtime_ns}.z"
+    arquivo = pasta / f"{nome}{sorteio}{versao}"
     try:
-        arquivo = pasta / f"{nome}{sorteio}-{os.stat(__file__).st_mtime_ns}.json"
-        return arquivo.read_text()
-    except OSError:
+        return zlib.decompress(arquivo.read_bytes()).decode()
+    except (OSError, ValueError, zlib.error):
         texto = cenas_em_json(nome, sorteio)
     try:
         pasta.mkdir(parents=True, exist_ok=True)
-        for antigo in pasta.glob(f"{nome}{sorteio}-*"):
-            antigo.unlink(missing_ok=True)
-        temp = arquivo.with_suffix(f".{os.getpid()}")
-        temp.write_text(texto)
+        for antigo in pasta.iterdir():
+            if not antigo.name.endswith((versao, ".tmp")):
+                antigo.unlink(missing_ok=True)
+        temp = arquivo.with_suffix(f".{os.getpid()}.tmp")
+        temp.write_bytes(zlib.compress(texto.encode(), 6))
         temp.replace(arquivo)
     except OSError:
         pass  # sem espaço ou permissão: só não guarda
