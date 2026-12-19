@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -79,13 +80,23 @@ class TesteUso(unittest.TestCase):
     def test_escolha_do_mascote(self):
         def altura():
             return len(self.rodar("--status", entrada=self.claude("A", 50)).stdout.splitlines())
-        self.assertEqual(altura(), 4)
+        self.assertEqual(altura(), 5)
         self.assertEqual(self.rodar("--mascote", "corpo").returncode, 0)
         self.assertEqual(altura(), 7)
         self.assertEqual(self.rodar("--mascote", "gato").returncode, 2)
         self.assertEqual(altura(), 7)
         self.rodar("--mascote", "cabeça")
-        self.assertEqual(altura(), 4)
+        self.assertEqual(altura(), 5)
+
+    def test_dorme_so_quando_acaba(self):
+        for mascote in ("cabeca", "corpo"):
+            self.rodar("--mascote", mascote)
+            for usado, dorme in [(50, False), (97, False), (100, True), (104, True)]:
+                saida = self.rodar("--status", entrada=self.claude("A", usado)).stdout
+                self.assertEqual("(Z)" in re.sub(r"\x1b\[[0-9;]*m", "", saida), dorme, (mascote, usado))
+        self.rodar("--status", entrada=self.claude("A", 100, renova=-10))
+        saida = self.rodar("--status", entrada="{}").stdout
+        self.assertNotIn("(Z)", re.sub(r"\x1b\[[0-9;]*m", "", saida))
 
 
 if __name__ == "__main__":

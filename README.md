@@ -50,8 +50,15 @@ Depois, rode `uso`. Se o Codex usa outra pasta, defina `CODEX_HOME`.
 
 ```sh
 uso --mascote corpo    # corpo inteiro, 7 linhas
-uso --mascote cabeca   # só a cabeça, 4 linhas (padrão)
+uso --mascote cabeca   # só a cabeça, 5 linhas (padrão)
 ```
+
+Ele mostra a situação da janela com menos uso livre:
+
+- olhos verdes: mais de 20% livre;
+- olhos vermelhos: 20% ou menos;
+- deitado, dormindo com bolinhas de "Z": o uso acabou. Ele acorda quando a janela
+  renova.
 
 A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
 

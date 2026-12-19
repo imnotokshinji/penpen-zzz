@@ -23,28 +23,51 @@ CONFIG = Path(os.environ.get("USO_CONFIG", Path.home() / ".config/uso-ia.json"))
 CODEX = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
-# Pen Pen em pixel art: cada letra é um pixel. Nos olhos, "b" e "o" são a metade
-# de cima (branco e íris); "c" e "p", a de baixo (branco e pupila).
-CABECA = [
-    ".R..R..R.",
-    ".RR.R.RR.",
-    "..KRRRK..",
-    ".KKKKKKK.",
-    "KbobKbobK",
-    "KcpcKcpcK",
-    "KWWYYYWWK",
-    ".KKOOOKK.",
+# Pen Pen em pixel art: cada letra é um pixel. Nos olhos, "e" é o contorno branco,
+# "b" e "o" são branco e íris, e "c" e "p", branco e pupila. Na coleira cromada,
+# "S" é o brilho, "s" a sombra, "T" a plaquinha e os números, as letras do nome.
+ROSTO = [
+    "R...KKKKK...R",
+    "RRRKKKKKKKRRR",
+    ".RRRRKKKRRRR.",
+    "RRKeeRKReeKRR",
+    ".RKbobRbobKR.",
+    "R.KcpcYcpcK.R",
+    "..KeeYYYeeK..",
+    "...KKOOOKK...",
 ]
-CORPO = [f".{linha}." for linha in CABECA] + [
-    ".KKWWWWWKK.",
-    "KKWWWWWWWKK",
-    "KKWWWWWWWKK",
-    "K.KWWWWWK.K",
-    "...KKKKK...",
-    "..YYY.YYY..",
+CABECA = ROSTO + [
+    "..SST123TSS..",
+    "..ssT123Tss..",
+]
+CORPO = ROSTO + [
+    ".KSST123TSSK.",
+    "KKssT123TssKK",
+    "KKWWsssssWWKK",
+    "KWWWWWWWWWWWK",
+    "..WWWWWWWWW..",
+    "..YYY...YYY..",
+]
+DORMINDO = [
+    "..............[Z].[Z]",
+    "..............[Z].[Z]",
+    "...KKKKK..R[z].......",
+    "..KKKKRRRR.[z].......",
+    ".KKKKRRRR..KKKKKK....",
+    ".KWWWWRRRRKKKKKKKKK..",
+    ".WWWWWWRSKKKKKKKKKKK.",
+    "YWpppWKKSSKKKKKKKKKYY",
+    "YYYWWWKT123TWWWWWWWYY",
+    ".OOKKKKT123TWWWWWWW..",
 ]
 MASCOTES = {"cabeca": CABECA, "corpo": CORPO}
-CORES = {"R": 160, "K": 60, "W": 255, "Y": 220, "O": 172, "p": 16}
+CORES = {"R": 160, "K": 236, "W": 255, "Y": 214, "O": 172, "S": 253, "s": 243,
+         "T": 250, "e": 255, "p": 16}
+# Caracteres que ocupam a célula inteira (dois pixels): (texto, cor, cor de fundo)
+CELULAS = {
+    "1": ("P", 16, 250), "2": ("E", 16, 250), "3": ("N", 16, 250),
+    "[": ("(", 117, None), "z": ("z", 117, None), "Z": ("Z", 117, None), "]": (")", 117, None),
+}
 
 
 def ler():
@@ -178,11 +201,10 @@ def escolher_mascote(nome):
     return 0
 
 
-def ao_lado(desenho, textos):
-    """Junta o desenho e os textos, centralizando os textos na vertical."""
-    if not desenho:
-        return textos
-    largura = len(mascote_escolhido()[0])
+def ao_lado(livre, textos):
+    """Junta o mascote e os textos, centralizando os textos na vertical."""
+    desenho = mascote(livre)
+    largura = len((DORMINDO if livre < 1 else mascote_escolhido())[0])
     textos = [""] * ((len(desenho) - len(textos)) // 2) + textos
     altura = max(len(desenho), len(textos))
     desenho = desenho + [" " * largura] * (altura - len(desenho))
@@ -192,18 +214,20 @@ def ao_lado(desenho, textos):
 
 def mascote(livre):
     """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
-    if livre <= 5:
-        olhos = {"b": 60, "o": 60, "c": 103, "p": 103}  # dormindo
-    elif livre <= 20:
+    if livre <= 20:
         olhos = {"b": 255, "o": 196, "c": 255}  # alerta
     else:
         olhos = {"b": 255, "o": 34, "c": 255}
     cores = CORES | olhos
-    pixels = mascote_escolhido()
+    pixels = DORMINDO if livre < 1 else mascote_escolhido()
     linhas = []
     for cima, baixo in zip(pixels[::2], pixels[1::2]):
         linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
         for a, b in zip(cima, baixo):
+            if a in CELULAS:
+                texto, frente, fundo = CELULAS[a]
+                linha += f"\033[38;5;{frente}{f';48;5;{fundo};1' if fundo else ''}m{texto}\033[0m"
+                continue
             a, b = cores.get(a), cores.get(b)
             if a and b:
                 linha += f"\033[38;5;{a};48;5;{b}m▀\033[0m"
@@ -239,7 +263,7 @@ def linha_de_status():
             texto += f" (renova em {duracao(renova - time.time())})"
         textos.append(texto)
     textos = textos or ["Uso do plano: aguardando a primeira resposta"]
-    print("\n".join(ao_lado(mascote(menor), textos)))
+    print("\n".join(ao_lado(menor, textos)))
 
 
 def painel():
@@ -270,9 +294,8 @@ def painel():
                           f"{livre:>3.0f}% livre   {quando}".rstrip())
     # Sem cores o desenho vira um borrão, então só aparece no terminal colorido.
     menor = min(livre for _, linhas, _ in servicos for _, livre, _ in linhas)
-    desenho = mascote(menor) if colorir else []
     print()
-    for linha in ao_lado(desenho, textos):
+    for linha in ao_lado(menor, textos) if colorir else textos:
         print(f"  {linha}")
     print()
     return 0
