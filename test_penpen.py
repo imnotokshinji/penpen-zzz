@@ -227,7 +227,8 @@ class TestePenpen(unittest.TestCase):
         self.rodar("--status", entrada=self.claude("A", 60))
         self.rodar("--pensando", entrada='{"session_id": "A"}')
         dados = json.loads(self.rodar("--quadros").stdout)
-        self.assertGreater(dados["scenes"][0]["columns"], dados["scenes"][1]["columns"])
+        larguras = [cena["columns"] for cena in dados["scenes"]]
+        self.assertEqual(larguras, sorted(larguras, reverse=True))
         for cena in dados["scenes"]:
             self.assertEqual(cena["rows"], 7)
             self.assertGreater(len(set(cena["frames"])), 40)
@@ -236,7 +237,12 @@ class TestePenpen(unittest.TestCase):
         # Com o mod mostrando o mascote, o rodapé fica só com as barras.
         self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 1)
         self.rodar("--parou", entrada='{"session_id": "A"}')
+        # Ainda na comemoração; alguns segundos depois, ele volta ao rodapé.
+        self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 1)
+        os.utime(self.pasta / "cache.ativas/A.fim", (0, 0))
         self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 7)
+        self.rodar("--parou", entrada='{"session_id": "A"}')
+        self.assertEqual(list((self.pasta / "cache.ativas").iterdir()), [])
         self.rodar("--status", entrada=self.claude("A", 100))
         self.assertEqual(self.rodar("--quadros").stdout, "null\n")
 
@@ -247,17 +253,20 @@ class TestePenpen(unittest.TestCase):
             if not no_ar and not seguinte_no_ar:
                 # O corpo avança uma coluna por quadro; o pé no chão compensa.
                 self.assertEqual(seguinte, passo - 1)
-        self.assertEqual(m["PERCURSO"] % 8, 0)
 
-    def test_cena_da_cerveja(self):
+    def test_cena_da_geladeira(self):
         m = runpy.run_path(str(PENPEN))
         for nome in m["ROSTOS_DE_LADO"]:
-            for cena in (m["cena_da_cerveja"](nome), m["levando_cerveja"](nome)):
-                self.assertEqual({(len(q), len(linha)) for q in cena for linha in q},
-                                 {(14, len(cena[0][0]))})
-                self.assertLessEqual({p for q in cena for linha in q for p in linha},
+            for percurso in (16, 8):
+                quadros, inicio, fim = m["cena_da_geladeira"](nome, percurso)
+                self.assertTrue(0 < inicio < fim < len(quadros))
+                self.assertEqual({(len(q), len(linha)) for q in quadros for linha in q},
+                                 {(14, len(quadros[0][0]))})
+                self.assertLessEqual({p for q in quadros for linha in q for p in linha},
                                      set(m["CORES"]) | {"."})
-                self.assertNotIn("gVg", "".join(cena[0]))  # começa sem a latinha
+                # A cerveja só aparece depois que a resposta chega.
+                for i, quadro in enumerate(quadros):
+                    self.assertEqual("gVg" in "".join(quadro), i >= fim, (nome, i))
 
 
 if __name__ == "__main__":

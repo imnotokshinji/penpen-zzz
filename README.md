@@ -94,9 +94,9 @@ Sem os hooks, use `"refreshInterval": 60`: o resto funciona igual, só sem a cam
 
 Para uma animação fluida, a pasta `mod` traz um mod do Claude Code. Enquanto o
 Claude pensa, o Pen Pen sai do rodapé e, na faixa acima do campo de mensagem, vai
-até a geladeira buscar uma cerveja para a Misato. A cena precisa de 72 colunas; em
-terminais mais estreitos, a partir de 49, aparece só ele indo e voltando com a
-latinha. O mod precisa dos hooks acima e do comando `penpen` no `PATH`:
+até a geladeira e fica fuçando, jogando coisas para fora. Quando a resposta chega,
+ele acha a cerveja e comemora. A cena precisa de um terminal com 47 colunas ou
+mais, dos hooks acima e do comando `penpen` no `PATH`:
 
 ```sh
 claude plugin marketplace add imnotokshinji/penpen-zzz
@@ -116,7 +116,7 @@ python3 -m unittest
 O código está sob a [licença MIT](LICENSE).
 
 Este é um projeto de fã, gratuito e não oficial. O mascote é inspirado no Pen Pen,
-de *Evangelion*. Ele e a Misato pertencem à khara e aos demais detentores dos
+de *Evangelion*. O personagem pertence à khara e aos demais detentores dos
 direitos. Os óculos e a capa são inspirados nos do Kamina, de *Gurren Lagann*. A
 licença MIT não cobre os personagens. O projeto não tem vínculo com a khara, a
 Anthropic ou a OpenAI, nem é endossado por elas.

@@ -18,7 +18,12 @@ const props = (isWorking: boolean, bodyColumns = 80) => ({
 })
 
 const CELL = 'IAAAAAAAAAEAAAAB' // um espaço com as cores do terminal
-const WALK = { ms: 80, scenes: [{ columns: 1, rows: 1, frames: [CELL, CELL, CELL] }] }
+const cell = (letter: string) => `${letter}${CELL.slice(1)}`
+const FRAMES = ['I', 'J', 'K', 'L', 'M'].map(cell) // chegada, fuça, fuça, achou, achou
+const WALK = {
+  ms: 80,
+  scenes: [{ columns: 1, rows: 1, loopStart: 1, loopEnd: 3, frames: FRAMES }],
+}
 
 const engine = (on: any, stdout: string) => {
   const clock = mock.clock(on)
@@ -27,9 +32,10 @@ const engine = (on: any, stdout: string) => {
   on('process.run', () => ({ value: { exitCode: 0, stdout, stderr: '' } }))
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.blit', (_: unknown, e: any) => {
-    blits.push(e.key)
+    blits.push(e.cells[0])
     return { value: {} }
   })
+  on('turn.complete', (_: unknown, e: any) => ({ text: e.answer }))
   on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }))
   on('ui.render', ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
@@ -46,7 +52,7 @@ test('corre enquanto o Claude pensa', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, props: props(true) })
   expect(await ui.find({ type: 'Raster' })).toBeDefined()
   await clock.advance(400)
-  expect(blits.length >= 4).toBe(true)
+  expect(blits.join('')).toBe('JKJKJ')
   await ui.unmount()
 })
 
@@ -69,5 +75,36 @@ test('não aparece quando ele está dormindo', async ($, on) => {
 
   const ui = await $.ui.mount({ ...BAND, props: props(true) })
   expect(await ui.find({ type: 'Raster' })).toBeUndefined()
+  await ui.unmount()
+})
+
+const end = (reason: 'answer' | 'aborted') =>
+  ({ turnId: 't1', answer: '', durationMs: 1, isAborted: reason === 'aborted', reason }) as const
+
+test('acha a cerveja quando a resposta chega, e depois some', async ($, on) => {
+  const { clock, blits } = engine(on, JSON.stringify(WALK))
+  await $.turn.start({ text: 'oi', turnId: 't1' })
+  await clock.advance(0)
+  const ui = await $.ui.mount({ ...BAND, props: props(true) })
+  await clock.advance(160)
+  await $.turn.complete(end('answer'))
+  await clock.advance(800)
+  expect(blits.join('')).toBe('JKM')
+  await ui.unmount()
+
+  const after = await $.ui.mount({ ...BAND, props: props(false) })
+  expect(await after.find({ type: 'Raster' })).toBeUndefined()
+  await after.unmount()
+})
+
+test('não comemora quando o turno é interrompido', async ($, on) => {
+  const { clock, blits } = engine(on, JSON.stringify(WALK))
+  await $.turn.start({ text: 'oi', turnId: 't1' })
+  await clock.advance(0)
+  const ui = await $.ui.mount({ ...BAND, props: props(true) })
+  await clock.advance(160)
+  await $.turn.complete(end('aborted'))
+  await clock.advance(800)
+  expect(blits.join('')).toBe('JK')
   await ui.unmount()
 })

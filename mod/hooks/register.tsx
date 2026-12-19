@@ -1,23 +1,48 @@
 import type { Register } from 'claude-code'
 
-type Scene = { columns: number; rows: number; frames: string[] }
+// Os quadros antes de loopStart são a chegada; os de loopStart a loopEnd se repetem
+// enquanto o Claude pensa; os demais são a comemoração, quando a resposta chega.
+type Scene = {
+  columns: number
+  rows: number
+  loopStart: number
+  loopEnd: number
+  frames: string[]
+}
 type Walk = { ms: number; scenes: Scene[] } // da cena mais larga para a mais estreita
 
-// O desenho vem do comando `penpen`; o mod só exibe os quadros enquanto o Claude pensa.
+// O desenho vem do comando `penpen`; o mod só exibe os quadros.
 export const register: Register = on => {
   let walk: Walk | null = null
-  let frame = 0
   let playing: Scene | null = null
+  let isEnding = false
+  let frame = 0
   let timer: { cancel: () => void } | null = null
 
   const stop = () => {
     timer?.cancel()
     timer = null
     playing = null
+    isEnding = false
+  }
+
+  // Só comemora se já estava fuçando a geladeira.
+  const finish = () => {
+    if (playing === null || isEnding) {
+      return
+    }
+    if (frame < playing.loopStart) {
+      stop()
+      return
+    }
+    isEnding = true
+    frame = playing.loopEnd
   }
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      stop()
+      walk = null
       void (async () => {
         try {
           const env = await $.process.hookEnv()
@@ -29,7 +54,6 @@ export const register: Register = on => {
         } catch {
           walk = null // sem o comando, o rodapé continua funcionando sozinho
         }
-        stop()
         $.ui.invalidate('ui.render')
       })()
     }
@@ -37,16 +61,30 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('turn.complete', ($, e, next) => {
+    if (e.agentId === undefined) {
+      if (e.reason === 'answer') {
+        finish()
+      } else {
+        stop() // interrompido ou com erro: não achou nada
+      }
+      $.ui.invalidate('ui.render')
+    }
+
+    return next(e)
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
-    const current = walk
     const { isWorking, hasSurvey, isCollapsed, maxRows, bodyColumns } = e.props
 
-    if (e.surface !== 'terminal' || !isWorking || current === null) {
-      stop()
-      return next(e)
+    if (!isWorking) {
+      finish()
     }
-    const scene = current.scenes.find(s => s.rows <= maxRows && s.columns <= bodyColumns)
-    if (hasSurvey || isCollapsed || scene === undefined) {
+    const scene =
+      e.surface === 'terminal' && !hasSurvey && !isCollapsed && (isWorking || isEnding)
+        ? walk?.scenes.find(s => s.rows <= maxRows && s.columns <= bodyColumns)
+        : undefined
+    if (walk === null || scene === undefined || (isEnding && playing !== scene)) {
       stop()
       return next(e)
     }
@@ -56,9 +94,18 @@ export const register: Register = on => {
       stop()
       playing = scene
       frame = 0
-      timer = $.clock.every(current.ms, async () => {
-        frame = (frame + 1) % scene.frames.length
-        await $.ui.blit({ requestId, key: 'penpen', cells: scene.frames[frame] ?? '' })
+      timer = $.clock.every(walk.ms, async () => {
+        frame += 1
+        if (!isEnding && frame >= scene.loopEnd) {
+          frame = scene.loopStart
+        }
+        const cells = scene.frames[frame]
+        if (cells === undefined) {
+          stop()
+          $.ui.invalidate('ui.render')
+          return
+        }
+        await $.ui.blit({ requestId, key: 'penpen', cells })
       })
     }
 

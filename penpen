@@ -135,46 +135,43 @@ PE = [(2, 0), (1, 0), (0, 0), (-1, 0), (-2, 0), (-1, 1), (1, 1), (2, 1)]
 LARGURA = 20  # do pinguim de lado, com espaço para a capa e a latinha
 LATINHA = ["SSS", "gVg", "ggg", "SSS"]
 CAMINHO = 10  # colunas livres para andar no rodapé
-# A cena do mod: ele busca uma cerveja na geladeira para a Misato.
-PERCURSO = 24  # múltiplo de 8, para o ciclo dos pés fechar
-MISATO = [
-    "...BBBBB......",
-    "..BBBBBBB.....",
-    ".BBBBBBBBB....",
-    ".BBBBqqqBB....",
-    ".BBBqPqqPq....",
-    ".BBBqqqqqq....",
-    ".BBBBqVVq.....",
-    ".BBB.qqq......",
-    ".BBRRKWKRR....",
-    ".BRRRKKKRRR...",
-    ".BRRRKKKRRR...",
-    "..RRRKKKRRq...",
-    "..RRRKKKRR....",
-    "..KKKKKKKK....",
-]
-MISATO_PEDINDO = {9: ".BRRRKKKRRRRqq", 10: ".BRRRKKKRRRRq.", 11: "..RRRKKKRR...."}
-MISATO_BEBENDO = {2: ".BBBBBBBBB.SSS", 3: ".BBBBqqqBBgVg.", 4: ".BBBPPqPPqggg.",
-                  5: ".BBBHqqqHSSSq.", 6: ".BBBBqqVq.qqR.", 7: ".BBB.qqq..RRR.",
-                  8: ".BBRRKWKRRRR..", 11: "..RRRKKKRR...."}
+# A cena do mod: ele fuça a geladeira até achar a cerveja.
 GELADEIRA = [
-    "FFFFFFFFFF",
-    "FffffffffF",
-    "FfFfffyffF",
-    "FfFffffffF",
-    "FffffffffF",
-    "FFFFFFFFFF",
-    "FffffffffF",
-    "FfFffffffF",
-    "FfFfffVffF",
-    "FfFffffffF",
-    "FffffffffF",
-    "FffffffffF",
-    "FFFFFFFFFF",
-    ".FF....FF.",
+    "FFFFFFFFFF....",
+    "FffffffffF....",
+    "FfFfffyffF....",
+    "FfFffffffF....",
+    "FffffffffF....",
+    "FFFFFFFFFF....",
+    "FffffffffF....",
+    "FfFffffffF....",
+    "FfFfffVffF....",
+    "FfFffffffF....",
+    "FffffffffF....",
+    "FffffffffF....",
+    "FFFFFFFFFF....",
+    ".FF....FF.....",
 ]
-GELADEIRA_ABERTA = {6: "FiiiiiiiiF", 7: "FigVigVigF", 8: "FigggggggF", 9: "FFFFFFFFFF",
-                    10: "FigVigVigF", 11: "FigggggggF"}
+GELADEIRA_ABERTA = [
+    "FFFFFFFFFFFF..",
+    "FiiiiiiiiFffF.",
+    "FiDiVViWWFffF.",
+    "FiDiVViWWFfFF.",
+    "FFFFFFFFFFffF.",
+    "FiiiiiiiiFffF.",
+    "FiGGiOiVVFffF.",
+    "FGGGiOiVVFffF.",
+    "FFFFFFFFFFffF.",
+    "FiiiiiiiiFfFF.",
+    "FWWiDDiGiFffF.",
+    "FWWiDDiGiFffF.",
+    "FFFFFFFFFFFF..",
+    ".FF....FF.....",
+]
+# O que ele joga para trás enquanto procura: um peixe, uma maçã e uma caixa de leite.
+COISAS = [["D.DDD", "DDDPD", "D.DDD"], [".G.", "VVV", "VVV"], [".W.", "WWW", "DDD", "WWW"]]
+INTERROGACAO = ["ttt", "..t", ".t.", "...", ".t."]
+EXCLAMACAO = ["Y", "Y", "Y", ".", "Y"]
 # (uso livre acima de, nome, linhas do rosto que mudam)
 EXPRESSOES = [
     # Óculos escuros pontudos, inspirados nos do Kamina, de Gurren Lagann.
@@ -191,7 +188,7 @@ EXPRESSOES = [
 MASCOTES = ("cabeca", "corpo")
 CORES = {"R": 160, "K": 236, "W": 255, "Y": 214, "O": 172, "S": 253, "s": 243,
          "T": 250, "P": 16, "G": 34, "V": 196,
-         "L": 244, "a": 202, "g": 178, "q": 223, "H": 211, "F": 245, "f": 252, "i": 230, "y": 75,
+         "L": 244, "a": 202, "g": 178, "F": 245, "f": 252, "i": 230, "y": 75,
          "u": 33, "n": 25, "d": 166, "r": 124, "w": 241, "M": 88, "D": 75, "t": 117,
          "A": 94, "B": 97, "N": 118, "I": 189}
 # Caracteres que ocupam a célula inteira (dois pixels): (texto, cor, cor de fundo)
@@ -387,8 +384,10 @@ def desenhar(tela, pixels, x, y):
                 tela[y + i][x + j] = pixel
 
 
-def de_lado(nome, fase=None, latinha=False, pulo=False):
-    """O pinguim de lado, virado para a direita. Sem "fase", ele está parado."""
+def de_lado(nome, fase=None, latinha=False, pulo=False, fucando=None):
+    """O pinguim de lado, virado para a direita. Sem "fase", ele está parado.
+
+    "fucando" é (avanço, descida) da cabeça e a posição da asa."""
     tela = [["."] * LARGURA for _ in range(14)]
     parado = fase is None
     fase = 0 if parado else fase % 8
@@ -405,7 +404,9 @@ def de_lado(nome, fase=None, latinha=False, pulo=False):
         desenhar(tela, [cor_do_pe * 4], x, 12 if no_ar or pulo else 13)
         if alto and not no_ar:
             desenhar(tela, [cor_do_pe * 2], x + 1, 12)
-    asa = 1 if parado else (2, 1, 0, 1)[fase // 2]
+    avanco, descida, asa = fucando or (0, 0, 1)
+    if not parado:
+        asa = (2, 1, 0, 1)[fase // 2]
     if capa:
         desenhar(tela, TRONCOS_COM_CAPA[asa], 0, y + 7)
     else:
@@ -415,7 +416,7 @@ def de_lado(nome, fase=None, latinha=False, pulo=False):
     balanco = 0 if parado else (1, 1, 0, 0)[fase % 4]
     rosto = ROSTOS_DE_LADO[nome][2]
     cabeca = [rosto.get(i, linha) for i, linha in enumerate(ANDANDO[:7])]
-    desenhar(tela, cabeca, 2 + balanco + (1 if capa else 0), y)
+    desenhar(tela, cabeca, 2 + balanco + avanco + (1 if capa else 0), y + descida)
     if latinha:
         desenhar(tela, ["wwwwwwww"], 7 + recuo, y + 10)
         desenhar(tela, LATINHA, 15 + recuo, y + 8)
@@ -441,44 +442,49 @@ def andando(livre, passo, corpo):
     return ["." * posicao + linha + "." * (CAMINHO - posicao) for linha in pixels]
 
 
-def cena_da_cerveja(nome):
-    """Os quadros da cena: vai à geladeira, pega a cerveja e leva para a Misato."""
-    inicio = len(MISATO[0]) - 1
-    fim = inicio + PERCURSO
-    largura = fim + LARGURA + len(GELADEIRA[0])
-    quadros = []
+def cena_da_geladeira(nome, percurso):
+    """A cena do mod: (quadros, início e fim do trecho que se repete).
 
-    def quadro(pinguim, x, misato=None, aberta=False):
-        tela = [["."] * largura for _ in range(14)]
-        desenhar(tela, [(misato or {}).get(i, linha) for i, linha in enumerate(MISATO)], 0, 0)
-        desenhar(tela, [(GELADEIRA_ABERTA if aberta else {}).get(i, linha)
-                        for i, linha in enumerate(GELADEIRA)], fim + LARGURA, 0)
+    Ele anda até a geladeira e a abre; fuça, em repetição, enquanto o Claude pensa;
+    e, quando a resposta chega, acha a cerveja e comemora."""
+    quadros = []
+    x_geladeira = percurso + LARGURA
+    perto = x_geladeira - 12  # com a cabeça dentro da geladeira
+
+    def quadro(pinguim, x, aberta=True, extras=()):
+        tela = [["."] * (x_geladeira + len(GELADEIRA[0])) for _ in range(14)]
+        desenhar(tela, GELADEIRA_ABERTA if aberta else GELADEIRA, x_geladeira, 0)
         desenhar(tela, pinguim, x, 0)
+        for extra in extras:
+            desenhar(tela, *extra)
         quadros.append(["".join(linha) for linha in tela])
 
-    for i in range(PERCURSO):
-        quadro(de_lado(nome, i), inicio + i, MISATO_PEDINDO if i < 8 else None)
-    for i in range(12):
-        quadro(de_lado(nome, latinha=i >= 7), fim, aberta=2 <= i < 10)
-    for i in range(PERCURSO):
-        quadro(espelhar(de_lado(nome, i, latinha=True)), fim - i,
-               MISATO_PEDINDO if i >= 12 else None)
+    for x in range(percurso):
+        quadro(de_lado(nome, x), x, aberta=False)
     for i in range(4):
-        quadro(espelhar(de_lado(nome, latinha=True)), inicio, MISATO_PEDINDO)
-    for i in range(16):  # ela bebe, e ele dá pulinhos
-        quadro(espelhar(de_lado(nome, pulo=i % 4 >= 2)), inicio, MISATO_BEBENDO)
-    return quadros
+        quadro(de_lado(nome), percurso, aberta=i >= 2)
+    inicio = len(quadros)
 
+    for i in range(64):
+        if i >= 50:  # para, olha para trás e pensa: "cadê?"
+            quadro(espelhar(de_lado(nome)), perto - 6, extras=[(INTERROGACAO, perto - 5, 0)])
+            continue
+        avanco, descida = ((1, 0), (2, 1), (2, 2), (1, 1))[i // 3 % 4]
+        voando = []
+        for lancamento, coisa in zip((4, 19, 34), COISAS):
+            t = i - lancamento
+            if 0 <= t < 15:  # sobe, passa por cima dele e cai no chão
+                voando.append((coisa, x_geladeira - 2 - round(2.2 * t),
+                               round(5 - 1.7 * t + 0.16 * t * t)))
+        quadro(de_lado(nome, fucando=(avanco, descida, 2 if i // 2 % 2 else 0)), perto,
+               extras=voando)
+    fim = len(quadros)
 
-def levando_cerveja(nome):
-    """Para terminais estreitos: só ele, indo buscar e voltando com a latinha."""
-    quadros = []
-    for x in range(PERCURSO):
-        quadros.append(["." * x + linha + "." * (PERCURSO - x) for linha in de_lado(nome, x)])
-    for x in range(PERCURSO):
-        quadros.append(["." * (PERCURSO - x) + linha + "." * x
-                        for linha in espelhar(de_lado(nome, x, latinha=True))])
-    return quadros
+    for i in range(30):  # achou!
+        pulo = i % 6 >= 3
+        quadro(espelhar(de_lado(nome, latinha=True, pulo=pulo)), perto - 8, aberta=i < 10,
+               extras=[(EXCLAMACAO, perto - 5, 0)])
+    return quadros, inicio, fim
 
 
 def marca_de_atividade(sessao):
@@ -496,7 +502,11 @@ def marcar_atividade(ativa):
             marca.touch()
         elif marca:
             marca.unlink(missing_ok=True)
-            marca.with_suffix(".mod").unlink(missing_ok=True)
+            if marca.with_suffix(".mod").exists():
+                marca.with_suffix(".mod").replace(marca.with_suffix(".fim"))
+                marca.with_suffix(".fim").touch()
+            else:
+                marca.with_suffix(".fim").unlink(missing_ok=True)
     except (OSError, ValueError, KeyError, TypeError):
         pass
 
@@ -542,16 +552,26 @@ def mostrar_quadros():
             marca.with_suffix(".mod").touch()
         except OSError:
             pass
-    cenas = [{"columns": len(cena[0][0]), "rows": len(cena[0]) // 2,
-              "frames": [celulas(quadro) for quadro in cena]}
-             for cena in (cena_da_cerveja(nome), levando_cerveja(nome))]
+    cenas = []
+    for percurso in (16, 8):
+        quadros, inicio, fim = cena_da_geladeira(nome, percurso)
+        cenas.append({"columns": len(quadros[0][0]), "rows": len(quadros[0]) // 2,
+                      "loopStart": inicio, "loopEnd": fim,
+                      "frames": [celulas(quadro) for quadro in quadros]})
     print(json.dumps({"ms": ROSTOS_DE_LADO[nome][1], "scenes": cenas}))
 
 
 def no_mod(sessao):
     """Se o mod está mostrando o mascote, o rodapé fica só com as barras."""
     marca = marca_de_atividade(sessao)
-    return bool(marca) and marca.with_suffix(".mod").exists()
+    if not marca:
+        return False
+    if pensando(sessao):
+        return marca.with_suffix(".mod").exists()
+    try:  # a comemoração, logo depois da resposta
+        return time.time() - marca.with_suffix(".fim").stat().st_mtime < 3
+    except OSError:
+        return False
 
 
 def pensando(sessao):
@@ -650,7 +670,7 @@ def linha_de_status():
     textos = textos or ["Uso do plano: aguardando a primeira resposta"]
     sessao = entrada.get("session_id", "")
     passo = int(time.time()) if pensando(sessao) else None
-    if passo is not None and menor >= 1 and no_mod(sessao):
+    if menor >= 1 and no_mod(sessao):
         print("\n".join(textos))
         return
     print("\n".join(ao_lado(menor, textos, passo)))
