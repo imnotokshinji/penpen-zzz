@@ -1,7 +1,7 @@
-# uso-ia
+# penpen-zzz
 
 Mostra no terminal quanto uso ainda resta nos seus planos de IA, com um pinguim
-em pixel art que reage ao que sobrou.
+em pixel art que reage ao que sobrou e dorme quando os tokens acabam.
 
 ```
 Claude · dados de agora há pouco
@@ -31,7 +31,7 @@ Requer Python 3.9 ou mais novo, em Linux, macOS ou WSL.
 
 ```sh
 mkdir -p ~/.local/bin
-ln -s "$PWD/uso" ~/.local/bin/uso
+ln -s "$PWD/penpen" ~/.local/bin/penpen
 ```
 
 Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
@@ -39,18 +39,18 @@ Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
 ```json
 "statusLine": {
   "type": "command",
-  "command": "~/.local/bin/uso --status",
+  "command": "~/.local/bin/penpen --status",
   "refreshInterval": 60
 }
 ```
 
-Depois, rode `uso`. Se o Codex usa outra pasta, defina `CODEX_HOME`.
+Depois, rode `penpen`. Se o Codex usa outra pasta, defina `CODEX_HOME`.
 
 ## Mascote
 
 ```sh
-uso --mascote corpo    # corpo inteiro, 7 linhas
-uso --mascote cabeca   # só a cabeça, 5 linhas (padrão)
+penpen --mascote corpo    # corpo inteiro, 7 linhas
+penpen --mascote cabeca   # só a cabeça, 5 linhas (padrão)
 ```
 
 A expressão dele acompanha a janela com menos uso livre:
@@ -64,7 +64,7 @@ A expressão dele acompanha a janela com menos uso livre:
 | 5% ou menos | Desesperado, de olhos apertados e com lágrimas |
 | Acabou | Deitado, dormindo até a janela renovar |
 
-Para ver todas, rode `uso --expressoes`.
+Para ver todas, rode `penpen --expressoes`.
 
 A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
 

@@ -10,10 +10,10 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-USO = Path(__file__).with_name("uso")
+PENPEN = Path(__file__).with_name("penpen")
 
 
-class TesteUso(unittest.TestCase):
+class TestePenpen(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
@@ -23,7 +23,7 @@ class TesteUso(unittest.TestCase):
                     "CODEX_HOME": str(self.pasta / "codex")}
 
     def rodar(self, *args, entrada=""):
-        return subprocess.run([sys.executable, str(USO), *args], input=entrada,
+        return subprocess.run([sys.executable, str(PENPEN), *args], input=entrada,
                               env=self.env, capture_output=True, text=True)
 
     def claude(self, sessao, usado, renova=9000):
@@ -162,7 +162,7 @@ class TesteUso(unittest.TestCase):
             self.assertIn(nome, resposta.stdout)
 
     def test_desenhos_alinhados(self):
-        uso = runpy.run_path(str(USO))
+        uso = runpy.run_path(str(PENPEN))
         base = uso["ROSTO"]
         for desenho in (uso["CABECA"], uso["CORPO"], uso["DORMINDO"]):
             self.assertEqual((len({len(linha) for linha in desenho}), len(desenho) % 2), (1, 0))

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Mostra quanto uso ainda resta nos planos do Claude e do ChatGPT (Codex).
 
-  uso            painel no terminal, com os últimos dados recebidos
-  uso --mascote cabeca|corpo
+  penpen         painel no terminal, com os últimos dados recebidos
+  penpen --mascote cabeca|corpo
                  escolhe o desenho do painel e do rodapé
-  uso --expressoes
+  penpen --expressoes
                  mostra todas as expressões do mascote
-  uso --status   modo linha de status (o Claude Code envia um JSON pela entrada padrão)
+  penpen --status
+                 modo linha de status (o Claude Code envia um JSON pela entrada padrão)
 
 Os dados vêm do próprio Claude Code e dos registros locais do Codex CLI;
 o script não acessa a rede nem credenciais.
