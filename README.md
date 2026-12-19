@@ -67,3 +67,12 @@ A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
 ```sh
 python3 -m unittest
 ```
+
+## Licença e aviso
+
+O código está sob a [licença MIT](LICENSE).
+
+Este é um projeto de fã, gratuito e não oficial. O mascote é inspirado no Pen Pen,
+de *Evangelion*, personagem que pertence à khara e aos demais detentores dos
+direitos; a licença MIT não cobre o personagem. O projeto não tem vínculo com a
+khara, a Anthropic ou a OpenAI, nem é endossado por elas.

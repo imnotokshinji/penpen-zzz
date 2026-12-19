@@ -70,12 +70,42 @@ CELULAS = {
 }
 
 
+def numero(valor, minimo, maximo):
+    """O próprio valor, se for um número dentro da faixa; senão, None."""
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        if minimo <= valor <= maximo:  # também recusa NaN e infinito
+            return valor
+    return None
+
+
+def horario(valor):
+    return numero(valor, 1, 4102444800)  # até o ano 2100
+
+
+def validar(limites):
+    """Só as janelas conhecidas e com números válidos; o resto é descartado."""
+    validas = {}
+    for chave, _, _ in JANELAS:
+        janela = limites.get(chave) if isinstance(limites, dict) else None
+        if isinstance(janela, dict):
+            usado = numero(janela.get("used_percentage"), 0, 1e6)
+            if usado is not None:
+                validas[chave] = {"used_percentage": usado,
+                                  "resets_at": horario(janela.get("resets_at"))}
+    return validas
+
+
 def ler():
+    vazio = {"atualizado": None, "limites": {}, "sessoes": {}}
     try:
         dados = json.loads(ARQUIVO.read_text())
-        return dados if isinstance(dados, dict) else {}
     except (OSError, ValueError):
-        return {}
+        return vazio
+    if not isinstance(dados, dict) or not horario(dados.get("atualizado")):
+        return vazio
+    sessoes = dados.get("sessoes")
+    return {"atualizado": dados["atualizado"], "limites": validar(dados.get("limites")),
+            "sessoes": sessoes if isinstance(sessoes, dict) else {}}
 
 
 def salvar(limites, sessao):
@@ -85,14 +115,14 @@ def salvar(limites, sessao):
     with open(ARQUIVO.with_suffix(".lock"), "w") as trava:
         fcntl.flock(trava, fcntl.LOCK_EX)
         dados = ler()
-        sessoes = dados.get("sessoes", {})
+        sessoes = dados["sessoes"]
         if not limites or sessoes.get(sessao) == limites:
             return dados
         sessoes.pop(sessao, None)
         sessoes[sessao] = limites
         dados = {
             "atualizado": time.time(),
-            "limites": {**dados.get("limites", {}), **limites},
+            "limites": {**dados["limites"], **limites},
             "sessoes": dict(list(sessoes.items())[-20:]),
         }
         temp = ARQUIVO.with_suffix(".tmp")
@@ -141,12 +171,16 @@ def ler_codex():
                     continue  # limite separado, de um modelo específico
                 quando = datetime.fromisoformat(
                     evento["timestamp"].replace("Z", "+00:00")).timestamp()
-                encontradas = [
-                    (nome_da_janela(j.get("window_minutes")),
-                     *disponivel(j["used_percent"], j.get("resets_at")))
-                    for j in (limites.get("primary"), limites.get("secondary")) if j
-                ]
-            except (ValueError, KeyError, TypeError, AttributeError):
+                if not horario(quando):
+                    continue
+                encontradas = []
+                for janela in (limites.get("primary"), limites.get("secondary")):
+                    usado = numero(janela.get("used_percent"), 0, 1e6) if janela else None
+                    if usado is not None:
+                        minutos = numero(janela.get("window_minutes"), 1, 527040)
+                        encontradas.append((nome_da_janela(minutos), *disponivel(
+                            usado, horario(janela.get("resets_at")))))
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
                 continue
             if encontradas:
                 if not melhor[1] or quando > melhor[1]:
@@ -242,8 +276,8 @@ def mascote(livre):
 def janelas(dados):
     """Gera (nome, sigla, % disponível, horário da renovação ou None)."""
     for chave, nome, sigla in JANELAS:
-        janela = dados.get("limites", {}).get(chave)
-        if not janela or janela.get("used_percentage") is None:
+        janela = dados["limites"].get(chave)
+        if not janela:
             continue
         yield nome, sigla, *disponivel(janela["used_percentage"], janela.get("resets_at"))
 
@@ -253,7 +287,13 @@ def linha_de_status():
         entrada = json.load(sys.stdin)
     except ValueError:
         entrada = {}
-    dados = salvar(entrada.get("rate_limits"), entrada.get("session_id", ""))
+    if not isinstance(entrada, dict):
+        entrada = {}
+    limites = validar(entrada.get("rate_limits"))
+    try:
+        dados = salvar(limites, str(entrada.get("session_id", "")))
+    except OSError:  # sem permissão ou sem espaço: mostra os dados sem guardar
+        dados = {"limites": limites}
     textos = []
     menor = 100
     for _, sigla, livre, renova in janelas(dados):

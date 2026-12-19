@@ -98,6 +98,57 @@ class TesteUso(unittest.TestCase):
         saida = self.rodar("--status", entrada="{}").stdout
         self.assertNotIn("(Z)", re.sub(r"\x1b\[[0-9;]*m", "", saida))
 
+    def test_entrada_malformada(self):
+        janela = '{"rate_limits": {"five_hour": %s}}'
+        for entrada in ["[]", "null", "lixo", '{"rate_limits": []}', '{"rate_limits": "x"}',
+                        janela % '"x"', janela % '{"used_percentage": "\\u001b]0;x\\u0007"}',
+                        janela % '{"used_percentage": NaN}', janela % '{"used_percentage": true}',
+                        janela % '{"used_percentage": 1%s}' % ("0" * 400)]:
+            with self.subTest(entrada=entrada[:70]):
+                resposta = self.rodar("--status", entrada=entrada)
+                self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
+                self.assertIn("aguardando", resposta.stdout)
+                self.assertEqual(self.rodar().stderr, "")
+
+    def test_renovacao_invalida(self):
+        for renova in ['"x"', "1e30", "NaN", "-5", "[]"]:
+            with self.subTest(renova=renova):
+                self.rodar("--status", entrada='{"session_id": ["a"], "rate_limits": {"five_hour": '
+                           '{"used_percentage": 10, "resets_at": %s}}}' % renova)
+                resposta = self.rodar()
+                self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
+                self.assertIn("90% livre", resposta.stdout)
+
+    def test_cache_corrompido(self):
+        for cache in ["", "[]", '{"limites": null}', '{"limites": {"five_hour": {"used_percentage": 5}}}',
+                      '{"atualizado": 1, "limites": [], "sessoes": []}',
+                      '{"atualizado": 1, "limites": {"five_hour": "x"}, "sessoes": 3}']:
+            with self.subTest(cache=cache):
+                (self.pasta / "cache.json").write_text(cache)
+                resposta = self.rodar()
+                self.assertEqual((resposta.returncode, resposta.stderr), (1, ""))
+                self.assertIn("40% livre", self.rodar("--status", entrada=self.claude("A", 60)).stdout)
+
+    def test_codex_malformado(self):
+        self.codex("a", 70, idade=600)
+        arquivo = self.pasta / "codex/sessions/2026/01/01/rollout-b.jsonl"
+        modelo = ('{"timestamp": "2099-01-01T00:00:00Z", "payload": {"type": "token_count", '
+                  '"rate_limits": {"primary": %s}}}\n')
+        arquivo.write_text("".join(modelo % j for j in [
+            '"x"', "[1]", '{"used_percent": "x"}', '{"used_percent": NaN}']))
+        resposta = self.rodar()
+        self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
+        self.assertIn("30% livre", resposta.stdout)
+        arquivo.write_text(modelo.replace("2099", "2026") %
+                           '{"used_percent": 5, "window_minutes": 1e30, "resets_at": 1e30}')
+        self.assertEqual(self.rodar().stderr, "")
+
+    def test_cache_sem_permissao(self):
+        self.env["USO_CACHE"] = "/dev/null/cache.json"
+        resposta = self.rodar("--status", entrada=self.claude("A", 60))
+        self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
+        self.assertIn("40% livre", resposta.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
