@@ -8,7 +8,7 @@ Todo mundo lembra dos EVAs, dos Anjos e do Shinji repetindo que não podia fugir
 lembro também do pinguim.
 
 Enquanto a humanidade decidia se merecia continuar existindo, o Pen Pen saía do
-banho, abria uma cerveja e voltava para a geladeira dele. Sem sincronização, sem
+banho nem ai pra nada. Sem sincronização, sem
 trauma, sem Instrumentalidade. Talvez fosse o único naquele apartamento que já
 tinha entendido tudo.
 <img width="1000" height="636" alt="image" src="https://github.com/user-attachments/assets/a5d977f3-576d-47ee-b181-a34e987e20de" />
@@ -23,7 +23,7 @@ janela renovar.
 E, enquanto o Claude pensa, ele faz o que sempre fez de melhor: fuça a geladeira atrás
 de uma cerveja. Só que é uma geladeira de Tóquio-3, então nem tudo lá dentro é comida.
 
-Feito por fã, para fãs. *Omedetou!* 👏
+Feito por fã, para fãs. *Omedetou!* *Parabains!* 👏
 
 ## Como fica no terminal
 
