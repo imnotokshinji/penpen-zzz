@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Mostra quanto uso ainda resta nos planos do Claude e do ChatGPT (Codex).
+
+  uso            painel no terminal, com os últimos dados recebidos
+  uso --status   modo linha de status (o Claude Code envia um JSON pela entrada padrão)
+
+Os dados vêm do próprio Claude Code e dos registros locais do Codex CLI;
+o script não acessa a rede nem credenciais.
+"""
+import fcntl
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+ARQUIVO = Path(os.environ.get("USO_CACHE", Path.home() / ".cache/uso-claude.json"))
+JANELAS = [("five_hour", "5 horas", "5h"), ("seven_day", "7 dias", "7d")]
+CODEX = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+
+# Pen Pen em pixel art: cada letra é um pixel; "o" e "b" formam os olhos.
+PINGUIM = [
+    ".R.R.R.",
+    "..RRR..",
+    ".KKKKK.",
+    "KbbKbbK",
+    "KboKobK",
+    "KKYYYKK",
+]
+CORES = {"R": 196, "K": 61, "W": 255, "Y": 220}
+
+
+def ler():
+    try:
+        dados = json.loads(ARQUIVO.read_text())
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def salvar(limites, sessao):
+    """Guarda os limites. Uma sessão parada, que só repete dados antigos,
+    não sobrescreve os dados mais novos de outra sessão."""
+    ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
+    with open(ARQUIVO.with_suffix(".lock"), "w") as trava:
+        fcntl.flock(trava, fcntl.LOCK_EX)
+        dados = ler()
+        sessoes = dados.get("sessoes", {})
+        if not limites or sessoes.get(sessao) == limites:
+            return dados
+        sessoes.pop(sessao, None)
+        sessoes[sessao] = limites
+        dados = {
+            "atualizado": time.time(),
+            "limites": {**dados.get("limites", {}), **limites},
+            "sessoes": dict(list(sessoes.items())[-20:]),
+        }
+        temp = ARQUIVO.with_suffix(".tmp")
+        temp.write_text(json.dumps(dados))
+        temp.replace(ARQUIVO)
+        return dados
+
+
+def nome_da_janela(minutos):
+    if not minutos:
+        return "limite"
+    for tamanho, um, varios in [(1440, "dia", "dias"), (60, "hora", "horas")]:
+        if minutos >= tamanho:
+            n = round(minutos / tamanho)
+            return f"{n} {um if n == 1 else varios}"
+    return f"{minutos} min"
+
+
+def ler_codex():
+    """Último limite gravado pelo Codex: (janelas, horário) ou ([], None).
+
+    O Codex grava eventos "token_count" em sessions/**/rollout-*.jsonl. É um
+    formato interno, então qualquer linha inesperada é ignorada."""
+    arquivos = []
+    for caminho in (CODEX / "sessions").glob("**/rollout-*.jsonl"):
+        try:
+            arquivos.append((caminho.stat().st_mtime, caminho))
+        except OSError:
+            continue
+    melhor = ([], None)
+    for modificado, caminho in sorted(arquivos, reverse=True)[:20]:
+        if melhor[1] and modificado < melhor[1]:
+            break  # os arquivos restantes são mais antigos que o dado encontrado
+        try:
+            with open(caminho, encoding="utf-8", errors="replace") as arquivo:
+                linhas = [linha for linha in arquivo if '"token_count"' in linha]
+        except OSError:
+            continue
+        for linha in reversed(linhas):
+            try:
+                evento = json.loads(linha)
+                limites = evento["payload"]["rate_limits"]
+                if evento["payload"]["type"] != "token_count":
+                    continue
+                if limites.get("limit_id") not in (None, "codex"):
+                    continue  # limite separado, de um modelo específico
+                quando = datetime.fromisoformat(
+                    evento["timestamp"].replace("Z", "+00:00")).timestamp()
+                encontradas = [
+                    (nome_da_janela(j.get("window_minutes")),
+                     *disponivel(j["used_percent"], j.get("resets_at")))
+                    for j in (limites.get("primary"), limites.get("secondary")) if j
+                ]
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if encontradas:
+                if not melhor[1] or quando > melhor[1]:
+                    melhor = (encontradas, quando)
+                break
+    return melhor
+
+
+def disponivel(usado, renova):
+    """(% disponível, horário da renovação ou None se a janela já renovou)."""
+    if renova and renova <= time.time():
+        return 100, None
+    return min(100, max(0, 100 - usado)), renova
+
+
+def duracao(segundos):
+    minutos = max(1, int(segundos // 60))
+    dias, resto = divmod(minutos, 1440)
+    horas, minutos = divmod(resto, 60)
+    if dias:
+        return f"{dias}d {horas}h"
+    return f"{horas}h {minutos:02}min" if horas else f"{minutos}min"
+
+
+def cor(texto, livre, ativa):
+    if not ativa:
+        return texto
+    codigo = 32 if livre > 50 else 33 if livre > 20 else 31
+    return f"\033[{codigo}m{texto}\033[0m"
+
+
+def barra(livre, largura):
+    cheios = round(livre / 100 * largura)
+    return "█" * cheios + "░" * (largura - cheios)
+
+
+def mascote(livre):
+    """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
+    if livre <= 5:
+        olhos = {"b": 61, "o": 16}  # dormindo
+    elif livre <= 20:
+        olhos = {"b": 255, "o": 196}  # alerta
+    else:
+        olhos = {"b": 255, "o": 28}
+    cores = CORES | olhos
+    linhas = []
+    for cima, baixo in zip(PINGUIM[::2], PINGUIM[1::2]):
+        linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
+        for a, b in zip(cima, baixo):
+            a, b = cores.get(a), cores.get(b)
+            if a and b:
+                linha += f"\033[38;5;{a};48;5;{b}m▀\033[0m"
+            elif a or b:
+                linha += f"\033[38;5;{a or b}m{'▀' if a else '▄'}\033[0m"
+            else:
+                linha += " "
+        linhas.append(linha)
+    return linhas
+
+
+def janelas(dados):
+    """Gera (nome, sigla, % disponível, horário da renovação ou None)."""
+    for chave, nome, sigla in JANELAS:
+        janela = dados.get("limites", {}).get(chave)
+        if not janela or janela.get("used_percentage") is None:
+            continue
+        yield nome, sigla, *disponivel(janela["used_percentage"], janela.get("resets_at"))
+
+
+def linha_de_status():
+    try:
+        entrada = json.load(sys.stdin)
+    except ValueError:
+        entrada = {}
+    dados = salvar(entrada.get("rate_limits"), entrada.get("session_id", ""))
+    textos = []
+    menor = 100
+    for _, sigla, livre, renova in janelas(dados):
+        menor = min(menor, livre)
+        texto = cor(f"{sigla} {barra(livre, 10)} {livre:.0f}% livre", livre, True)
+        if renova:
+            texto += f" (renova em {duracao(renova - time.time())})"
+        textos.append(texto)
+    textos = textos or ["Uso do plano: aguardando a primeira resposta"]
+    ao_lado = ["", *textos, ""]
+    for desenho, texto in zip(mascote(menor), ao_lado):
+        print(f"{desenho}  {texto}".rstrip())
+
+
+def painel():
+    claude = ler()
+    servicos = [
+        ("Claude", [(n, l, r) for n, _, l, r in janelas(claude)], claude.get("atualizado")),
+        ("ChatGPT (Codex)", *ler_codex()),
+    ]
+    servicos = [servico for servico in servicos if servico[1]]
+    if not servicos:
+        print("Ainda não há dados. Envie uma mensagem no Claude Code ou no Codex e tente de novo.")
+        return 1
+    colorir = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    textos = []
+    for servico, linhas, atualizado in servicos:
+        idade = time.time() - atualizado
+        textos.append(f"{servico} · dados de "
+                      f"{'agora há pouco' if idade < 60 else duracao(idade) + ' atrás'}")
+        for nome, livre, renova in linhas:
+            quando = ""
+            if renova:
+                t = time.localtime(renova)
+                quando = (f"renova em {duracao(renova - time.time())} "
+                          f"({DIAS[t.tm_wday]} {time.strftime('%d/%m %H:%M', t)})")
+            elif livre == 100:
+                quando = "já renovado"
+            textos.append(f"{nome:<8} {cor(barra(livre, 25), livre, colorir)} "
+                          f"{livre:>3.0f}% livre   {quando}".rstrip())
+    # Sem cores o desenho vira um borrão, então só aparece no terminal colorido.
+    menor = min(livre for _, linhas, _ in servicos for _, livre, _ in linhas)
+    desenho = mascote(menor) if colorir else []
+    print()
+    for i in range(max(len(textos), len(desenho))):
+        lado = (desenho[i] if i < len(desenho) else " " * 7) + "  " if desenho else ""
+        print(f"  {lado}{textos[i] if i < len(textos) else ''}".rstrip())
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--status"]:
+        linha_de_status()
+    elif sys.argv[1:]:
+        print(__doc__.strip())
+    else:
+        sys.exit(painel())

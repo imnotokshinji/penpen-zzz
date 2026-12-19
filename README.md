@@ -1,0 +1,53 @@
+# uso-ia
+
+Mostra no terminal quanto uso ainda resta nos seus planos de IA, com um pinguim
+em pixel art que reage ao que sobrou.
+
+```
+Claude · dados de agora há pouco
+5 horas  ██████████████████░░░░░░░  71% livre   renova em 2h 04min (sáb 19/12 04:40)
+7 dias   ████████████████████████░  96% livre   renova em 3d 0h (ter 22/12 03:00)
+ChatGPT (Codex) · dados de 12min atrás
+5 horas  ███████████████████░░░░░░  75% livre   renova em 1h 23min (sáb 19/12 04:10)
+```
+
+O programa não acessa a internet nem credenciais.
+
+## O que funciona
+
+| Serviço | Suporte | Origem dos dados |
+| --- | --- | --- |
+| Claude (Pro e Max) | Painel e rodapé | JSON que o Claude Code envia à linha de status |
+| ChatGPT, pelo Codex CLI | Painel | Registros locais em `~/.codex/sessions` |
+
+- O suporte ao Codex segue o formato do código-fonte dele e foi testado só com
+  dados de exemplo. É um formato interno, que pode mudar.
+- O uso do ChatGPT no site ou no aplicativo não é medido.
+- Os números só mudam quando você usa o Claude Code ou o Codex neste computador.
+
+## Instalação
+
+Requer Python 3.9 ou mais novo, em Linux, macOS ou WSL.
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/uso" ~/.local/bin/uso
+```
+
+Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "~/.local/bin/uso --status",
+  "refreshInterval": 60
+}
+```
+
+Depois, rode `uso`. Se o Codex usa outra pasta, defina `CODEX_HOME`.
+
+## Testes
+
+```sh
+python3 -m unittest
+```
