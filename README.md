@@ -3,6 +3,8 @@
 Mostra no terminal quanto uso ainda resta nos seus planos de IA, com um pinguim
 em pixel art que reage ao que sobrou e dorme quando os tokens acabam.
 
+![O Pen Pen anda até a geladeira, joga coisas para fora, reage a elas e, no fim, acha a cerveja](imagens/geladeira.gif)
+
 ```
 Claude · dados de agora há pouco
 5 horas  ██████████████████░░░░░░░  71% livre   renova em 2h 04min (sáb 19/12 04:40)
@@ -57,20 +59,20 @@ penpen --mascote cabeca   # só a cabeça, 5 linhas (padrão)
 
 A expressão dele acompanha a janela com menos uso livre:
 
-| Uso livre | Expressão |
-| --- | --- |
-| Mais de 75% | Descolado, de óculos escuros pontudos, capa azul e asa erguida |
-| Mais de 50% | Tranquilo |
-| Mais de 20% | Cansado, com as pálpebras caídas; senta no chão |
-| Mais de 5% | Preocupado, com olhos vermelhos e suor; sentado |
-| 5% ou menos | Desesperado, chorando rios; sentado em uma poça de lágrimas |
-| Acabou | Deitado na caminha, dormindo até a janela renovar |
+| Uso livre | Pen Pen | Expressão |
+| --- | :---: | --- |
+| Mais de 75% | <img src="imagens/descolado.png" alt="Pen Pen de óculos escuros e capa azul" height="120"> | Descolado, de óculos escuros pontudos, capa azul e asa erguida |
+| Mais de 50% | <img src="imagens/tranquilo.png" alt="Pen Pen em pé" height="120"> | Tranquilo |
+| Mais de 20% | <img src="imagens/cansado.png" alt="Pen Pen sentado, com as pálpebras caídas" height="120"> | Cansado, com as pálpebras caídas; senta no chão |
+| Mais de 5% | <img src="imagens/preocupado.png" alt="Pen Pen sentado, suando" height="120"> | Preocupado, com olhos vermelhos e suor; sentado |
+| 5% ou menos | <img src="imagens/desesperado.png" alt="Pen Pen sentado, chorando" height="120"> | Desesperado, chorando rios; sentado em uma poça de lágrimas |
+| Acabou | <img src="imagens/dormindo.png" alt="Pen Pen dormindo na caminha" height="120"> | Deitado na caminha, dormindo até a janela renovar |
 
 Ele só senta na versão de corpo inteiro. Enquanto o Claude pensa, ele anda de um
 lado para o outro no rodapé, gingando e com a expressão do momento: cansado ou
 chorando, anda mais devagar; descolado, anda cheio de marra. Veja [como ativar](#animação).
 
-Para ver todas, rode `penpen --expressoes`.
+Para ver todas no terminal, rode `penpen --expressoes`.
 
 A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
 
@@ -115,6 +117,8 @@ Para testar sem instalar, use `claude --plugin-dir ./mod`.
 ```sh
 python3 -m unittest
 ```
+
+Se mudar algum desenho, atualize as imagens deste README com `python3 imagens/gerar.py`.
 
 ## Licença e aviso
 
