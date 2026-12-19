@@ -30,13 +30,9 @@ export const register: Register = on => {
     isEnding = false
   }
 
-  // Só comemora se já estava fuçando a geladeira.
+  // Em uma resposta rápida, ele pula direto para a cerveja.
   const finish = () => {
     if (playing === null || isEnding) {
-      return
-    }
-    if (frame < playing.loopStart) {
-      stop()
       return
     }
     isEnding = true
@@ -102,10 +98,10 @@ export const register: Register = on => {
       finish()
     }
     const scene =
-      e.surface === 'terminal' && !hasSurvey && !isCollapsed && (isWorking || isEnding)
+      !hasSurvey && !isCollapsed && (isWorking || isEnding)
         ? walk?.scenes.find(s => s.rows <= maxRows && s.columns <= bodyColumns)
         : undefined
-    if (walk === null || scene === undefined || (isEnding && playing !== scene)) {
+    if (e.surface !== 'terminal' || walk === null || scene === undefined || (isEnding && playing !== scene)) {
       stop()
       return next(e)
     }

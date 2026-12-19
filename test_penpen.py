@@ -277,6 +277,24 @@ class TestePenpen(unittest.TestCase):
                 for i, quadro in enumerate(quadros):
                     self.assertEqual("gVg" in "".join(quadro), i >= fim, (nome, i))
 
+    def test_interrupcao_nao_espera_comemoracao(self):
+        self.env["CLAUDE_CODE_SESSION_ID"] = "A"
+        pasta = self.pasta / "cache.ativas"
+        for evento, sobra in (("Interrupt", []), ("StopFailure", []), ("Stop", ["A.fim"])):
+            self.rodar("--pensando", entrada='{"session_id": "A"}')
+            self.rodar("--quadros")
+            self.rodar("--parou", entrada=json.dumps({"session_id": "A", "hook_event_name": evento}))
+            self.assertEqual([a.name for a in pasta.iterdir()], sobra)
+
+    def test_limpa_marcas_esquecidas(self):
+        pasta = self.pasta / "cache.ativas"
+        pasta.mkdir()
+        for nome, idade in (("velha", 90000), ("velha.mod", 90000), ("recente", 60)):
+            (pasta / nome).touch()
+            os.utime(pasta / nome, (time.time() - idade,) * 2)
+        self.rodar("--pensando", entrada='{"session_id": "A"}')
+        self.assertEqual({a.name for a in pasta.iterdir()}, {"A", "recente"})
+
     def test_sorteio_sem_repeticao(self):
         self.env["USO_CACHE"] = str(self.pasta / "outro.json")
         codigo = (f"import sys; sys.path.insert(0, {str(MODULO.parent)!r}); import penpen_zzz as p; "
@@ -285,8 +303,11 @@ class TestePenpen(unittest.TestCase):
                                text=True, check=True).stdout
         total, *ordem = map(int, saida.split())
         self.assertEqual(set(ordem[:total]), set(range(total)))
-        self.assertTrue(all(a != b for a, b in zip(ordem, ordem[1:])))
-        for estragado in ("", "[]", "{}", '{"ultimo": 1, "faltam": 3}', '{"ultimo": 1, "faltam": [99]}'):
+        for i in range(0, len(ordem), total):  # cada rodada tem todos
+            self.assertEqual(set(ordem[i:i + total]), set(range(total)))
+        self.assertTrue(all(len(set(ordem[i:i + 4])) == 4 for i in range(len(ordem) - 3)))
+        for estragado in ("", "[]", "{}", '{"recentes": 1, "faltam": 3}',
+                          '{"recentes": [1], "faltam": [99]}', '{"ultimo": 1, "faltam": [2]}'):
             (self.pasta / "outro.sorteio").write_text(estragado)
             subprocess.run([sys.executable, "-c", codigo], env=self.env, capture_output=True, check=True)
 

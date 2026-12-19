@@ -594,16 +594,23 @@ def marca_de_atividade(sessao):
 def marcar_atividade(ativa):
     """Chamado pelos hooks do Claude Code; nunca escreve nada na saída."""
     try:
-        marca = marca_de_atividade(json.load(sys.stdin)["session_id"])
+        entrada = json.load(sys.stdin)
+        marca = marca_de_atividade(entrada["session_id"])
         if marca and ativa:
             marca.parent.mkdir(parents=True, exist_ok=True)
             marca.touch()
+            for antiga in marca.parent.iterdir():  # de sessões que fecharam de repente
+                if time.time() - antiga.stat().st_mtime > 86400:
+                    antiga.unlink(missing_ok=True)
         elif marca:
             marca.unlink(missing_ok=True)
-            if marca.with_suffix(".mod").exists():
+            # Só há comemoração quando a resposta chega, não em interrupções ou erros.
+            respondeu = entrada.get("hook_event_name", "Stop") == "Stop"
+            if respondeu and marca.with_suffix(".mod").exists():
                 marca.with_suffix(".mod").replace(marca.with_suffix(".fim"))
                 marca.with_suffix(".fim").touch()
             else:
+                marca.with_suffix(".mod").unlink(missing_ok=True)
                 marca.with_suffix(".fim").unlink(missing_ok=True)
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -679,22 +686,24 @@ def cenas_guardadas(nome, sorteio):
 
 
 def sortear():
-    """O próximo easter egg. Nenhum se repete antes de todos aparecerem."""
+    """O próximo easter egg. Saem em rodadas com todos, e nenhum volta antes de
+    outros três aparecerem, mesmo na troca de rodada."""
     arquivo = ARQUIVO.with_suffix(".sorteio")
     todos = list(range(len(SORTEIOS)))
     try:
         dados = json.loads(arquivo.read_text())
-        ultimo = dados["ultimo"]
+        recentes = list(dados["recentes"])[-3:]
         faltam = [i for i in todos if i in dados["faltam"]]
     except (OSError, ValueError, TypeError, KeyError):
-        ultimo, faltam = None, []
-    if not faltam:
-        faltam = [i for i in todos if i != ultimo]
-    escolhido = faltam.pop(int.from_bytes(os.urandom(4), "little") % len(faltam))
+        recentes, faltam = [], []
+    faltam = faltam or todos
+    opcoes = [i for i in faltam if i not in recentes] or faltam
+    escolhido = opcoes[int.from_bytes(os.urandom(4), "little") % len(opcoes)]
+    faltam = [i for i in faltam if i != escolhido]
     try:
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         temp = arquivo.with_suffix(f".{os.getpid()}.tmp")
-        temp.write_text(json.dumps({"ultimo": escolhido, "faltam": faltam}))
+        temp.write_text(json.dumps({"recentes": [*recentes, escolhido], "faltam": faltam}))
         temp.replace(arquivo)
     except OSError:
         pass  # sem espaço ou permissão: o sorteio só perde a memória
@@ -702,7 +711,8 @@ def sortear():
 
 
 def mostrar_quadros():
-    """Chamado pelo mod: as animações em JSON, da mais larga para a mais estreita, ou null se ele estiver dormindo."""
+    """Chamado pelo mod: as animações em JSON, da mais larga para a mais estreita,
+    ou null se ele estiver dormindo."""
     livre = min((livre for _, _, livre, _ in janelas(ler())), default=100)
     if livre < 1:
         print("null")

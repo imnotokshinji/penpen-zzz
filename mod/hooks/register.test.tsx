@@ -131,6 +131,17 @@ test('acha a cerveja quando a resposta chega, e depois some', async ($, on) => {
   await after.unmount()
 })
 
+test('comemora mesmo quando a resposta é rápida', async ($, on) => {
+  const { clock, blits } = engine(on, JSON.stringify(WALK))
+  await $.turn.start({ text: 'oi', turnId: 't1' })
+  await clock.advance(0)
+  const ui = await $.ui.mount({ ...BAND, props: props(true) })
+  await $.turn.complete(end('answer'))
+  await clock.advance(800)
+  expect(blits.join('')).toBe('M')
+  await ui.unmount()
+})
+
 test('não comemora quando o turno é interrompido', async ($, on) => {
   const { clock, blits } = engine(on, JSON.stringify(WALK))
   await $.turn.start({ text: 'oi', turnId: 't1' })

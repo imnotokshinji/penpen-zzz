@@ -30,11 +30,13 @@ O programa não acessa a internet nem credenciais.
 Requer Python 3.9 ou mais novo, em Linux, macOS ou WSL.
 
 ```sh
+git clone https://github.com/imnotokshinji/penpen-zzz.git
+cd penpen-zzz
 mkdir -p ~/.local/bin
 ln -s "$PWD/penpen" ~/.local/bin/penpen
 ```
 
-Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
+Mantenha a pasta: o comando é só um atalho para ela. Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
 
 ```json
 "statusLine": {
@@ -96,8 +98,10 @@ Para uma animação fluida, a pasta `mod` traz um mod do Claude Code. Enquanto o
 Claude pensa, o Pen Pen sai do rodapé e, na faixa acima do campo de mensagem, vai
 até a geladeira e fica fuçando, jogando coisas para fora. Quando a resposta chega,
 ele acha a cerveja e comemora. A cada volta, o que sai da geladeira é sorteado, e
-há easter eggs de *Evangelion* no meio da comida; o Pen Pen reage a cada um. A cena precisa de um terminal com 47 colunas ou
-mais, dos hooks acima e do comando `penpen` no `PATH`:
+há easter eggs de *Evangelion* no meio da comida; o Pen Pen reage a cada um.
+
+A cena precisa de um terminal com 47 colunas ou mais, dos hooks acima e do comando
+`penpen` no `PATH`:
 
 ```sh
 claude plugin marketplace add imnotokshinji/penpen-zzz
