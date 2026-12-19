@@ -8,13 +8,18 @@
                  mostra todas as expressões do mascote
   penpen --status
                  modo linha de status (o Claude Code envia um JSON pela entrada padrão)
+  penpen --pensando, penpen --parou
+                 usados pelos hooks do Claude Code para animar o mascote
 
 Os dados vêm do próprio Claude Code e dos registros locais do Codex CLI;
 o script não acessa a rede nem credenciais.
 """
+import base64
 import fcntl
 import json
 import os
+import re
+import struct
 import sys
 import time
 from datetime import datetime
@@ -37,11 +42,11 @@ ROSTO = [
     "..KWWYYYWWK..",
     "...KKOOOKK...",
 ]
-CABECA = ROSTO + [
+COLEIRA = [
     "..SST123TSS..",
     "..ssT123Tss..",
 ]
-CORPO = ROSTO + [
+EM_PE = [
     ".KSST123TSSK.",
     "KKssT123TssKK",
     "KKWWsssssWWKK",
@@ -49,32 +54,146 @@ CORPO = ROSTO + [
     "..WWWWWWWWW..",
     "..YYY...YYY..",
 ]
-DORMINDO = [
-    "..............[Z].[Z]",
-    "..............[Z].[Z]",
-    "...KKKKK..R[z].......",
-    "..KKKKRRRR.[z].......",
-    ".KKKKRRRR..KKKKKK....",
-    ".KWWWWRRRRKKKKKKKKK..",
-    ".WWWWWWRSKKKKKKKKKKK.",
-    "YWPPPWKKSSKKKKKKKKKYY",
-    "YYYWWWKT123TWWWWWWWYY",
-    ".OOKKKKT123TWWWWWWW..",
+ASA_ERGUIDA = [  # de capa, com uma asa para cima e a outra na cintura
+    "..KKSST123TSSuu..",
+    "..nKssT123TssKKu.",
+    ".nuuWWsssssWWKKuu",
+    ".nuuWWWWWWWWWKuuu",
+    "nuu.WWWWWWWWWuunu",
+    "n...YYY...YYY.u.n",
 ]
+COLEIRA_COM_CAPA = [
+    ".nuuSST123TSSuun.",
+    "nuuussT123Tssuuun",
+]
+SENTADO = [
+    ".KSST123TSSK.",
+    "KKssT123TssKK",
+    "KYYWWWWWWWYYK",
+    "YYYYWWWWWYYYY",
+]
+NA_POCA = SENTADO[:-1] + ["YYYYtDDDtYYYY"]  # sentado em uma poça de lágrimas
+NA_CAMINHA = [
+    "................[Z].[Z]..",
+    "................[Z].[Z]..",
+    ".....KKKKK..R[z].........",
+    "....KKKKRRRR.[z].........",
+    "AA.KKKKRRRR..KKNBBBB.....",
+    "AA.KWWWWRRRRKKKNBBBBBBB..",
+    "AA.WWWWWWRSKKKKNBBBBBBBAA",
+    "AAYWPPPWKKSSKKKNBBBBBBBAA",
+    "AAYYYWWWKT123TWNBBBBBBBAA",
+    "AAIOOKKKKT123TWNBBBBBBBAA",
+    "AAIIIIIIIIIIIIINBBBBBBBAA",
+    "AAWWWWWWWWWWWWWWWWWWWWWAA",
+    "AAAAAAAAAAAAAAAAAAAAAAAAA",
+    "AA.....................AA",
+]
+# De lado, andando para a direita; para a esquerda, o desenho é espelhado.
+ANDANDO = [
+    "R...KKKKK.....",
+    "RR.KKKKKKK....",
+    ".RRRRKKKKKK...",
+    "RRRRRRKWWWK...",
+    "..RRRKWWGWK...",
+    "R.RRKKWWPWYYYY",
+    "...KKKWWWWOOO.",
+    "...KKSSSSTT...",
+    "...KssssTTT...",
+]
+# Cada expressão também muda o rosto de lado: (colunas por passo no rodapé, duração
+# do quadro no mod em ms, linhas que mudam)
+ROSTOS_DE_LADO = {
+    "descolado": (3, 75, {0: "....KKKKK.....", 1: "a.rKKKKKKK....", 2: "aaPrrKKKKKK...",
+                      3: "aaaaPPPPPPP...", 4: "PaaaaaaWaaP...", 5: "r.PPaaWaaPYYYY",
+                      6: "...KKPddPWOOO."}),
+    "tranquilo": (3, 70, {}),
+    "cansado": (2, 110, {3: "RRRRRRKLLLK...", 4: "..RRRKLLLLK..."}),
+    "preocupado": (3, 60, {0: "R...KKKKK..D..", 1: "RR.KKKKKKK.D..", 4: "..RRRKWWVWK..."}),
+    "desesperado": (2, 90, {2: "DRRRRKKKKKK...", 4: "..RRRKPPPPK...", 5: "R.RRKKWDtWYYYY",
+                        6: "D..KKKWDtWMMO."}),
+}
+# Tronco de lado: as posições da asa, para trás, no meio e para a frente.
+TRONCOS = [
+    [".wwKKWWWWWW...", "ww.KKWWWWWWW..", "..KKKWWWWWW..."],
+    ["..KwwWWWWWW...", "..KwwWWWWWWW..", "..KKwWWWWWW..."],
+    ["..KKwwWWWWW...", "..KKKwwWWWWW..", "..KKKWwwWWW..."],
+]
+# Com a capa, o desenho inclui a coleira.
+TRONCOS_COM_CAPA = [
+    [".....uuuuSSTT.....", "...nuuuuuussTT....", "..nuuuuuuuwWWWW...",
+     ".nuunuuuuwwWWWWW..", "nuu.nuuunwWWWWWW.."],
+    [".....uuuuSSTT.....", "....nuuuuussTT....", "...nuuuuuKwwWWW...",
+     "..nuuunuuKKwwwWW..", "..nuunuunWWWWWWW.."],
+    [".....uuuuSSTT.....", "...nuuuuuussTT....", ".nuuuuuuuwWWWWW...",
+     "nuuunuuuuwWWWWWW..", "nu.nuuuunWWWWWWW.."],
+]
+# O pé de apoio recua em relação ao corpo, ou seja, fica parado no chão; depois
+# sobe e avança. Cada item é (deslocamento, se está no ar). O outro pé faz o mesmo
+# meio ciclo depois.
+PE = [(2, 0), (1, 0), (0, 0), (-1, 0), (-2, 0), (-1, 1), (1, 1), (2, 1)]
+LARGURA = 20  # do pinguim de lado, com espaço para a capa e a latinha
+LATINHA = ["SSS", "gVg", "ggg", "SSS"]
+CAMINHO = 10  # colunas livres para andar no rodapé
+# A cena do mod: ele busca uma cerveja na geladeira para a Misato.
+PERCURSO = 24  # múltiplo de 8, para o ciclo dos pés fechar
+MISATO = [
+    "...BBBBB......",
+    "..BBBBBBB.....",
+    ".BBBBBBBBB....",
+    ".BBBBqqqBB....",
+    ".BBBqPqqPq....",
+    ".BBBqqqqqq....",
+    ".BBBBqVVq.....",
+    ".BBB.qqq......",
+    ".BBRRKWKRR....",
+    ".BRRRKKKRRR...",
+    ".BRRRKKKRRR...",
+    "..RRRKKKRRq...",
+    "..RRRKKKRR....",
+    "..KKKKKKKK....",
+]
+MISATO_PEDINDO = {9: ".BRRRKKKRRRRqq", 10: ".BRRRKKKRRRRq.", 11: "..RRRKKKRR...."}
+MISATO_BEBENDO = {2: ".BBBBBBBBB.SSS", 3: ".BBBBqqqBBgVg.", 4: ".BBBPPqPPqggg.",
+                  5: ".BBBHqqqHSSSq.", 6: ".BBBBqqVq.qqR.", 7: ".BBB.qqq..RRR.",
+                  8: ".BBRRKWKRRRR..", 11: "..RRRKKKRR...."}
+GELADEIRA = [
+    "FFFFFFFFFF",
+    "FffffffffF",
+    "FfFfffyffF",
+    "FfFffffffF",
+    "FffffffffF",
+    "FFFFFFFFFF",
+    "FffffffffF",
+    "FfFffffffF",
+    "FfFfffVffF",
+    "FfFffffffF",
+    "FffffffffF",
+    "FffffffffF",
+    "FFFFFFFFFF",
+    ".FF....FF.",
+]
+GELADEIRA_ABERTA = {6: "FiiiiiiiiF", 7: "FigVigVigF", 8: "FigggggggF", 9: "FFFFFFFFFF",
+                    10: "FigVigVigF", 11: "FigggggggF"}
 # (uso livre acima de, nome, linhas do rosto que mudam)
 EXPRESSOES = [
-    (75, "feliz", {4: ".RKWPWRWPWKR.", 5: "R.KPWPYPWPK.R", 6: "..KHWYYYWHK..",
-                   7: "...KKOMOKK..."}),
+    # Óculos escuros pontudos, inspirados nos do Kamina, de Gurren Lagann.
+    # O contorno preto e as penas mais escuras destacam a lente.
+    (75, "descolado", {0: "..r..KKKKKKK..r..", 1: "a.rrrKKKKKKKrrr.a", 2: "aaPPrrKKKKKrrPPaa",
+                       3: "PaaaPPPPPPPPPaaaP", 4: ".PaaaaWaaaaaWaaP.", 5: "..PaaWaaPaaWaaP..",
+                       6: "...KPddYYYddPK...", 7: "...KWWOWWWOWWK..."}),
     (50, "tranquilo", {}),
     (20, "cansado", {3: "RRKLLRKRLLKRR", 4: ".RKLLLRLLLKR."}),
     (5, "preocupado", {1: "RRRKKKKDKKRRR", 2: ".RRRRKKDRRRR.", 4: ".RKWVWRWVWKR."}),
-    (0, "desesperado", {4: ".RKPWWRWWPKR.", 5: "R.KWPWYWPWK.R", 6: "..KPWYYYWPK..",
-                        7: "...DKOOOKD..."}),
+    (0, "desesperado", {3: "RRKLWRKRWLKRR", 4: ".RKPPPRPPPKR.", 5: "R.KDtDYDtDK.R",
+                        6: "..KDtYYYtDK..", 7: "..DKOMMMOKD.."}),
 ]
-MASCOTES = {"cabeca": CABECA, "corpo": CORPO}
+MASCOTES = ("cabeca", "corpo")
 CORES = {"R": 160, "K": 236, "W": 255, "Y": 214, "O": 172, "S": 253, "s": 243,
          "T": 250, "P": 16, "G": 34, "V": 196,
-         "L": 244, "H": 211, "M": 88, "D": 75}
+         "L": 244, "a": 202, "g": 178, "q": 223, "H": 211, "F": 245, "f": 252, "i": 230, "y": 75,
+         "u": 33, "n": 25, "d": 166, "r": 124, "w": 241, "M": 88, "D": 75, "t": 117,
+         "A": 94, "B": 97, "N": 118, "I": 189}
 # Caracteres que ocupam a célula inteira (dois pixels): (texto, cor, cor de fundo)
 CELULAS = {
     "1": ("P", 16, 250), "2": ("E", 16, 250), "3": ("N", 16, 250),
@@ -231,24 +350,228 @@ def barra(livre, largura):
 
 def mascote_escolhido():
     try:
-        return MASCOTES[json.loads(CONFIG.read_text())["mascote"]]
+        nome = json.loads(CONFIG.read_text())["mascote"]
     except (OSError, ValueError, KeyError, TypeError):
-        return CABECA
+        nome = None
+    return nome if nome in MASCOTES else "cabeca"
 
 
-def desenho_do_mascote(livre):
+def desenho_do_mascote(livre, passo=None):
+    """Os pixels do mascote; "passo" é o instante da caminhada, se estiver andando."""
     if livre < 1:
-        return DORMINDO  # o uso de alguma janela acabou
-    rosto = next(linhas for minimo, _, linhas in EXPRESSOES if livre > minimo)
-    return [rosto.get(i, linha) for i, linha in enumerate(mascote_escolhido())]
+        return NA_CAMINHA  # o uso de alguma janela acabou
+    corpo = mascote_escolhido() == "corpo"
+    if passo is not None:
+        return andando(livre, passo, corpo)
+    nome, mudancas = expressao(livre)
+    rosto = [mudancas.get(i, linha) for i, linha in enumerate(ROSTO)]
+    if not corpo:
+        return rosto + (COLEIRA_COM_CAPA if nome == "descolado" else COLEIRA)
+    if nome == "descolado":  # a ponta da asa erguida fica ao lado do rosto
+        rosto[6] = "..K" + rosto[6][3:]
+        rosto[7] = ".KK" + rosto[7][3:]
+        return rosto + ASA_ERGUIDA
+    if livre > 50:
+        return rosto + EM_PE
+    return ["." * len(ROSTO[0])] * 2 + rosto + (NA_POCA if nome == "desesperado" else SENTADO)
+
+
+def expressao(livre):
+    return next((nome, linhas) for minimo, nome, linhas in EXPRESSOES if livre > minimo)
+
+
+def desenhar(tela, pixels, x, y):
+    for i, linha in enumerate(pixels):
+        for j, pixel in enumerate(linha):
+            if pixel != "." and 0 <= y + i < len(tela) and 0 <= x + j < len(tela[0]):
+                tela[y + i][x + j] = pixel
+
+
+def de_lado(nome, fase=None, latinha=False, pulo=False):
+    """O pinguim de lado, virado para a direita. Sem "fase", ele está parado."""
+    tela = [["."] * LARGURA for _ in range(14)]
+    parado = fase is None
+    fase = 0 if parado else fase % 8
+    alto = pulo or (not parado and fase % 4 in (2, 3))  # o corpo sobe sobre o pé de apoio
+    y = 0 if alto else 1
+    capa = nome == "descolado"
+    recuo = 2 if capa else 0
+    # Os pés: primeiro o de trás, mais escuro.
+    for cor_do_pe, atraso in (("O", 4), ("Y", 0)):
+        passo, no_ar = PE[(fase + atraso) % 8]
+        if parado:
+            passo, no_ar = (1 if cor_do_pe == "O" else -1), 0
+        x = 8 + recuo + passo
+        desenhar(tela, [cor_do_pe * 4], x, 12 if no_ar or pulo else 13)
+        if alto and not no_ar:
+            desenhar(tela, [cor_do_pe * 2], x + 1, 12)
+    asa = 1 if parado else (2, 1, 0, 1)[fase // 2]
+    if capa:
+        desenhar(tela, TRONCOS_COM_CAPA[asa], 0, y + 7)
+    else:
+        desenhar(tela, ANDANDO[7:], 2, y + 7)
+        desenhar(tela, TRONCOS[1 if latinha else asa], 2, y + 9)
+    # A cabeça vai um pouco à frente quando o pé toca o chão: é o gingado.
+    balanco = 0 if parado else (1, 1, 0, 0)[fase % 4]
+    rosto = ROSTOS_DE_LADO[nome][2]
+    cabeca = [rosto.get(i, linha) for i, linha in enumerate(ANDANDO[:7])]
+    desenhar(tela, cabeca, 2 + balanco + (1 if capa else 0), y)
+    if latinha:
+        desenhar(tela, ["wwwwwwww"], 7 + recuo, y + 10)
+        desenhar(tela, LATINHA, 15 + recuo, y + 8)
+    return ["".join(linha) for linha in tela]
+
+
+def espelhar(pixels):
+    return [linha[::-1] for linha in pixels]
+
+
+def andando(livre, passo, corpo):
+    """A caminhada do rodapé, com um quadro por segundo: vai e volta."""
+    nome = expressao(livre)[0]
+    posicao = ROSTOS_DE_LADO[nome][0] * passo % (2 * CAMINHO)
+    volta = posicao >= CAMINHO
+    if volta:
+        posicao = 2 * CAMINHO - posicao
+    pixels = de_lado(nome, passo * 3)
+    if not corpo:
+        pixels = pixels[:10]
+    if volta:
+        pixels = espelhar(pixels)
+    return ["." * posicao + linha + "." * (CAMINHO - posicao) for linha in pixels]
+
+
+def cena_da_cerveja(nome):
+    """Os quadros da cena: vai à geladeira, pega a cerveja e leva para a Misato."""
+    inicio = len(MISATO[0]) - 1
+    fim = inicio + PERCURSO
+    largura = fim + LARGURA + len(GELADEIRA[0])
+    quadros = []
+
+    def quadro(pinguim, x, misato=None, aberta=False):
+        tela = [["."] * largura for _ in range(14)]
+        desenhar(tela, [(misato or {}).get(i, linha) for i, linha in enumerate(MISATO)], 0, 0)
+        desenhar(tela, [(GELADEIRA_ABERTA if aberta else {}).get(i, linha)
+                        for i, linha in enumerate(GELADEIRA)], fim + LARGURA, 0)
+        desenhar(tela, pinguim, x, 0)
+        quadros.append(["".join(linha) for linha in tela])
+
+    for i in range(PERCURSO):
+        quadro(de_lado(nome, i), inicio + i, MISATO_PEDINDO if i < 8 else None)
+    for i in range(12):
+        quadro(de_lado(nome, latinha=i >= 7), fim, aberta=2 <= i < 10)
+    for i in range(PERCURSO):
+        quadro(espelhar(de_lado(nome, i, latinha=True)), fim - i,
+               MISATO_PEDINDO if i >= 12 else None)
+    for i in range(4):
+        quadro(espelhar(de_lado(nome, latinha=True)), inicio, MISATO_PEDINDO)
+    for i in range(16):  # ela bebe, e ele dá pulinhos
+        quadro(espelhar(de_lado(nome, pulo=i % 4 >= 2)), inicio, MISATO_BEBENDO)
+    return quadros
+
+
+def levando_cerveja(nome):
+    """Para terminais estreitos: só ele, indo buscar e voltando com a latinha."""
+    quadros = []
+    for x in range(PERCURSO):
+        quadros.append(["." * x + linha + "." * (PERCURSO - x) for linha in de_lado(nome, x)])
+    for x in range(PERCURSO):
+        quadros.append(["." * (PERCURSO - x) + linha + "." * x
+                        for linha in espelhar(de_lado(nome, x, latinha=True))])
+    return quadros
+
+
+def marca_de_atividade(sessao):
+    """Arquivo que existe enquanto o Claude trabalha na sessão."""
+    nome = re.sub(r"[^A-Za-z0-9_-]", "", str(sessao))[:100]
+    return ARQUIVO.with_suffix(".ativas") / nome if nome else None
+
+
+def marcar_atividade(ativa):
+    """Chamado pelos hooks do Claude Code; nunca escreve nada na saída."""
+    try:
+        marca = marca_de_atividade(json.load(sys.stdin)["session_id"])
+        if marca and ativa:
+            marca.parent.mkdir(parents=True, exist_ok=True)
+            marca.touch()
+        elif marca:
+            marca.unlink(missing_ok=True)
+            marca.with_suffix(".mod").unlink(missing_ok=True)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def cor_rgb(codigo):
+    """Converte uma cor da paleta de 256 (16 em diante) para 0xRRGGBB."""
+    if codigo == 16:
+        return 0
+    if codigo >= 232:
+        return (8 + 10 * (codigo - 232)) * 0x010101
+    r, g, b = ((n and 55 + 40 * n) for n in
+               ((codigo - 16) // 36, (codigo - 16) // 6 % 6, (codigo - 16) % 6))
+    return r << 16 | g << 8 | b
+
+
+def celulas(pixels):
+    """Os pixels no formato do elemento Raster dos mods do Claude Code."""
+    padrao = 0x01000000  # a cor de fundo do terminal
+    dados = bytearray()
+    for cima, baixo in zip(pixels[::2], pixels[1::2]):
+        for a, b in zip(cima, baixo):
+            a, b = (cor_rgb(CORES[p]) if p in CORES else padrao for p in (a, b))
+            if a == b == padrao:
+                dados += struct.pack("<3I", 32, padrao, padrao)
+            elif a == padrao:
+                dados += struct.pack("<3I", 0x2584, b, padrao)
+            else:
+                dados += struct.pack("<3I", 0x2580, a, b)
+    return base64.b64encode(dados).decode()
+
+
+def mostrar_quadros():
+    """Chamado pelo mod: as animações em JSON, da mais larga para a mais estreita, ou null se ele estiver dormindo."""
+    livre = min((livre for _, _, livre, _ in janelas(ler())), default=100)
+    if livre < 1:
+        print("null")
+        return
+    nome = expressao(livre)[0]
+    marca = marca_de_atividade(os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    if marca:
+        try:
+            marca.parent.mkdir(parents=True, exist_ok=True)
+            marca.with_suffix(".mod").touch()
+        except OSError:
+            pass
+    cenas = [{"columns": len(cena[0][0]), "rows": len(cena[0]) // 2,
+              "frames": [celulas(quadro) for quadro in cena]}
+             for cena in (cena_da_cerveja(nome), levando_cerveja(nome))]
+    print(json.dumps({"ms": ROSTOS_DE_LADO[nome][1], "scenes": cenas}))
+
+
+def no_mod(sessao):
+    """Se o mod está mostrando o mascote, o rodapé fica só com as barras."""
+    marca = marca_de_atividade(sessao)
+    return bool(marca) and marca.with_suffix(".mod").exists()
+
+
+def pensando(sessao):
+    marca = marca_de_atividade(sessao)
+    try:
+        # O limite evita que ele ande para sempre se o Claude Code fechar de repente.
+        return bool(marca) and time.time() - marca.stat().st_mtime < 3600
+    except OSError:
+        return False
 
 
 def mostrar_expressoes():
+    """Cada expressão parada e, ao lado, andando."""
     minimos = [100] + [minimo for minimo, _, _ in EXPRESSOES]
     for maximo, (minimo, nome, _) in zip(minimos, EXPRESSOES):
         faixa = f"de {minimo}% a {maximo}% livre" if minimo else f"até {maximo}% livre"
-        print("\n" + "\n".join(ao_lado(maximo, [nome, faixa])))
-    print("\n" + "\n".join(ao_lado(0, ["dormindo", "o uso acabou"])) + "\n")
+        print(f"\n{nome}: {faixa}")
+        for parado, anda in zip(mascote(maximo), mascote(maximo, 0)):
+            print(f"{parado}    {anda}".rstrip())
+    print("\ndormindo: o uso acabou\n" + "\n".join(mascote(0)) + "\n")
 
 
 def escolher_mascote(nome):
@@ -262,10 +585,10 @@ def escolher_mascote(nome):
     return 0
 
 
-def ao_lado(livre, textos):
+def ao_lado(livre, textos, passo=None):
     """Junta o mascote e os textos, centralizando os textos na vertical."""
-    desenho = mascote(livre)
-    largura = len(desenho_do_mascote(livre)[0])
+    desenho = mascote(livre, passo)
+    largura = len(desenho_do_mascote(livre, passo)[0])
     textos = [""] * ((len(desenho) - len(textos)) // 2) + textos
     altura = max(len(desenho), len(textos))
     desenho = desenho + [" " * largura] * (altura - len(desenho))
@@ -273,9 +596,9 @@ def ao_lado(livre, textos):
     return [f"{d}  {t}".rstrip() for d, t in zip(desenho, textos)]
 
 
-def mascote(livre):
+def mascote(livre, passo=None):
     """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
-    pixels = desenho_do_mascote(livre)
+    pixels = desenho_do_mascote(livre, passo)
     linhas = []
     for cima, baixo in zip(pixels[::2], pixels[1::2]):
         linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
@@ -325,7 +648,12 @@ def linha_de_status():
             texto += f" (renova em {duracao(renova - time.time())})"
         textos.append(texto)
     textos = textos or ["Uso do plano: aguardando a primeira resposta"]
-    print("\n".join(ao_lado(menor, textos)))
+    sessao = entrada.get("session_id", "")
+    passo = int(time.time()) if pensando(sessao) else None
+    if passo is not None and menor >= 1 and no_mod(sessao):
+        print("\n".join(textos))
+        return
+    print("\n".join(ao_lado(menor, textos, passo)))
 
 
 def painel():
@@ -366,6 +694,10 @@ def painel():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--status"]:
         linha_de_status()
+    elif sys.argv[1:] in (["--pensando"], ["--parou"]):
+        marcar_atividade(sys.argv[1] == "--pensando")
+    elif sys.argv[1:] == ["--quadros"]:
+        mostrar_quadros()
     elif sys.argv[1:] == ["--expressoes"]:
         mostrar_expressoes()
     elif len(sys.argv) == 3 and sys.argv[1] == "--mascote":

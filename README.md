@@ -40,7 +40,7 @@ Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
 "statusLine": {
   "type": "command",
   "command": "~/.local/bin/penpen --status",
-  "refreshInterval": 60
+  "refreshInterval": 1
 }
 ```
 
@@ -57,16 +57,53 @@ A expressão dele acompanha a janela com menos uso livre:
 
 | Uso livre | Expressão |
 | --- | --- |
-| Mais de 75% | Feliz, com o bico aberto |
+| Mais de 75% | Descolado, de óculos escuros pontudos, capa azul e asa erguida |
 | Mais de 50% | Tranquilo |
-| Mais de 20% | Cansado, com as pálpebras caídas |
-| Mais de 5% | Preocupado, com olhos vermelhos e suor |
-| 5% ou menos | Desesperado, de olhos apertados e com lágrimas |
-| Acabou | Deitado, dormindo até a janela renovar |
+| Mais de 20% | Cansado, com as pálpebras caídas; senta no chão |
+| Mais de 5% | Preocupado, com olhos vermelhos e suor; sentado |
+| 5% ou menos | Desesperado, chorando rios; sentado em uma poça de lágrimas |
+| Acabou | Deitado na caminha, dormindo até a janela renovar |
+
+Ele só senta na versão de corpo inteiro. Enquanto o Claude pensa, ele anda de um
+lado para o outro no rodapé, gingando e com a expressão do momento: cansado ou
+chorando, anda mais devagar; descolado, anda cheio de marra. Veja [como ativar](#animação).
 
 Para ver todas, rode `penpen --expressoes`.
 
 A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
+
+### Animação
+
+O Claude Code redesenha o rodapé no máximo uma vez por segundo, então o Pen Pen dá
+um passo por segundo. Para ele saber quando o Claude está pensando, acrescente
+estes hooks ao `~/.claude/settings.json`, junto dos que você já tiver:
+
+```json
+"hooks": {
+  "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.local/bin/penpen --pensando" }] }],
+  "Stop": [{ "hooks": [{ "type": "command", "command": "~/.local/bin/penpen --parou" }] }],
+  "StopFailure": [{ "hooks": [{ "type": "command", "command": "~/.local/bin/penpen --parou" }] }],
+  "Interrupt": [{ "hooks": [{ "type": "command", "command": "~/.local/bin/penpen --parou" }] }],
+  "SessionEnd": [{ "hooks": [{ "type": "command", "command": "~/.local/bin/penpen --parou" }] }]
+}
+```
+
+Sem os hooks, use `"refreshInterval": 60`: o resto funciona igual, só sem a caminhada.
+
+### Correndo de verdade (mod)
+
+Para uma animação fluida, a pasta `mod` traz um mod do Claude Code. Enquanto o
+Claude pensa, o Pen Pen sai do rodapé e, na faixa acima do campo de mensagem, vai
+até a geladeira buscar uma cerveja para a Misato. A cena precisa de 72 colunas; em
+terminais mais estreitos, a partir de 49, aparece só ele indo e voltando com a
+latinha. O mod precisa dos hooks acima e do comando `penpen` no `PATH`:
+
+```sh
+claude plugin marketplace add imnotokshinji/penpen-zzz
+claude plugin install penpen@penpen-zzz
+```
+
+Para testar sem instalar, use `claude --plugin-dir ./mod`.
 
 ## Testes
 
@@ -79,6 +116,7 @@ python3 -m unittest
 O código está sob a [licença MIT](LICENSE).
 
 Este é um projeto de fã, gratuito e não oficial. O mascote é inspirado no Pen Pen,
-de *Evangelion*, personagem que pertence à khara e aos demais detentores dos
-direitos; a licença MIT não cobre o personagem. O projeto não tem vínculo com a
-khara, a Anthropic ou a OpenAI, nem é endossado por elas.
+de *Evangelion*. Ele e a Misato pertencem à khara e aos demais detentores dos
+direitos. Os óculos e a capa são inspirados nos do Kamina, de *Gurren Lagann*. A
+licença MIT não cobre os personagens. O projeto não tem vínculo com a khara, a
+Anthropic ou a OpenAI, nem é endossado por elas.

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -158,20 +160,104 @@ class TestePenpen(unittest.TestCase):
             self.assertEqual(len(set(rostos)), 6)
         resposta = self.rodar("--expressoes")
         self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
-        for nome in ("feliz", "tranquilo", "cansado", "preocupado", "desesperado", "dormindo"):
+        for nome in ("descolado", "tranquilo", "cansado", "preocupado", "desesperado", "dormindo"):
             self.assertIn(nome, resposta.stdout)
 
     def test_desenhos_alinhados(self):
-        uso = runpy.run_path(str(PENPEN))
-        base = uso["ROSTO"]
-        for desenho in (uso["CABECA"], uso["CORPO"], uso["DORMINDO"]):
-            self.assertEqual((len({len(linha) for linha in desenho}), len(desenho) % 2), (1, 0))
-            for letra in set("".join(desenho)) - {"."}:
-                self.assertTrue(letra in uso["CORES"] or letra in uso["CELULAS"], letra)
-        for _, nome, linhas in uso["EXPRESSOES"]:
-            for i, linha in linhas.items():
-                self.assertEqual(len(linha), len(base[i]), nome)
-                self.assertLessEqual(set(linha) - {"."}, set(uso["CORES"]), nome)
+        for mascote, altura in (("cabeca", 10), ("corpo", 14)):
+            self.rodar("--mascote", mascote)
+            with unittest.mock.patch.dict(os.environ, self.env):
+                m = runpy.run_path(str(PENPEN))
+            for livre in (90, 60, 40, 10, 3, 0):
+                for passo in (None, *range(m["CAMINHO"] * 2)):
+                    with self.subTest(mascote=mascote, livre=livre, passo=passo):
+                        desenho = m["desenho_do_mascote"](livre, passo)
+                        self.assertEqual(len(desenho), altura if livre else 14)
+                        self.assertEqual(len({len(linha) for linha in desenho}), 1)
+                        letras = set("".join(desenho)) - {"."}
+                        self.assertLessEqual(letras, set(m["CORES"]) | set(m["CELULAS"]))
+
+    def test_poses_do_corpo(self):
+        self.rodar("--mascote", "corpo")
+        for usado, sentado in [(20, False), (49, False), (50, True), (97, True)]:
+            linhas = self.rodar("--status", entrada=self.claude("A", usado)).stdout.splitlines()
+            self.assertEqual(len(linhas), 7)
+            # Sentado, ele fica mais baixo: a primeira linha é vazia.
+            self.assertEqual(not re.sub(r"\x1b\[[0-9;]*m", "", linhas[0]).strip(), sentado, usado)
+
+    def test_anda_enquanto_pensa(self):
+        def largura(sessao, usado=10):
+            saida = self.rodar("--status", entrada=self.claude(sessao, usado)).stdout
+            linha = next(l for l in saida.splitlines() if "5h" in l)
+            return re.sub(r"\x1b\[[0-9;]*m", "", linha).index("5h")
+        parado = largura("A")
+        for args in ("--pensando", "--parou"):
+            for entrada in ("", "[]", "{}", '{"session_id": "../.."}', '{"session_id": "A"}'):
+                resposta = self.rodar(args, entrada=entrada)
+                self.assertEqual((resposta.returncode, resposta.stdout, resposta.stderr), (0, "", ""))
+            if args == "--pensando":
+                self.assertGreater(largura("A"), parado)
+                self.assertEqual(largura("B"), parado)  # outra sessão, parada
+        self.assertEqual(largura("A"), parado)
+        self.rodar("--pensando", entrada='{"session_id": "A"}')
+        os.utime(self.pasta / "cache.ativas/A", (0, 0))  # marca esquecida
+        self.assertEqual(largura("A"), parado)
+
+    def test_caminhada_vai_e_volta(self):
+        m = runpy.run_path(str(PENPEN))
+        for corpo in (True, False):
+            for livre in (90, 60, 40, 10, 3):
+                quadros = [m["andando"](livre, passo, corpo) for passo in range(40)]
+                inicios = [min(len(l) - len(l.lstrip(".")) for l in q) for q in quadros]
+                self.assertGreaterEqual(max(inicios) - min(inicios), m["CAMINHO"] - 4)
+                self.assertGreater(len({"\n".join(q) for q in quadros}), 8)
+
+    def test_caminhada_segue_a_expressao(self):
+        m = runpy.run_path(str(PENPEN))
+        self.assertEqual([nome for _, nome, _ in m["EXPRESSOES"]], list(m["ROSTOS_DE_LADO"]))
+        quadros = {livre: "\n".join(m["andando"](livre, 0, True)) for livre in (76, 75, 50, 20, 5)}
+        self.assertEqual(len(set(quadros.values())), 5)
+        for livre, quadro in quadros.items():
+            for letra in "au":  # óculos e capa só acima de 75%
+                self.assertEqual(letra in quadro, livre > 75, livre)
+
+    def test_quadros_do_mod(self):
+        self.rodar("--mascote", "corpo")
+        self.env["CLAUDE_CODE_SESSION_ID"] = "A"
+        self.rodar("--status", entrada=self.claude("A", 60))
+        self.rodar("--pensando", entrada='{"session_id": "A"}')
+        dados = json.loads(self.rodar("--quadros").stdout)
+        self.assertGreater(dados["scenes"][0]["columns"], dados["scenes"][1]["columns"])
+        for cena in dados["scenes"]:
+            self.assertEqual(cena["rows"], 7)
+            self.assertGreater(len(set(cena["frames"])), 40)
+            for quadro in cena["frames"]:
+                self.assertEqual(len(base64.b64decode(quadro)), cena["columns"] * cena["rows"] * 12)
+        # Com o mod mostrando o mascote, o rodapé fica só com as barras.
+        self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 1)
+        self.rodar("--parou", entrada='{"session_id": "A"}')
+        self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 7)
+        self.rodar("--status", entrada=self.claude("A", 100))
+        self.assertEqual(self.rodar("--quadros").stdout, "null\n")
+
+    def test_pe_de_apoio_nao_desliza(self):
+        m = runpy.run_path(str(PENPEN))
+        for i, (passo, no_ar) in enumerate(m["PE"]):
+            seguinte, seguinte_no_ar = m["PE"][(i + 1) % 8]
+            if not no_ar and not seguinte_no_ar:
+                # O corpo avança uma coluna por quadro; o pé no chão compensa.
+                self.assertEqual(seguinte, passo - 1)
+        self.assertEqual(m["PERCURSO"] % 8, 0)
+
+    def test_cena_da_cerveja(self):
+        m = runpy.run_path(str(PENPEN))
+        for nome in m["ROSTOS_DE_LADO"]:
+            for cena in (m["cena_da_cerveja"](nome), m["levando_cerveja"](nome)):
+                self.assertEqual({(len(q), len(linha)) for q in cena for linha in q},
+                                 {(14, len(cena[0][0]))})
+                self.assertLessEqual({p for q in cena for linha in q for p in linha},
+                                     set(m["CORES"]) | {"."})
+                self.assertNotIn("gVg", "".join(cena[0]))  # começa sem a latinha
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+{
+  "name": "penpen-zzz",
+  "owner": { "name": "imnotokshinji" },
+  "plugins": [{ "name": "penpen", "source": "./mod", "description": "O Pen Pen busca uma cerveja para a Misato enquanto o Claude pensa" }]
+}
