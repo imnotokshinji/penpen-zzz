@@ -1,9 +1,29 @@
 # penpen-zzz
 
-Mostra no terminal quanto uso ainda resta nos seus planos de IA, com um pinguim
-em pixel art que reage ao que sobrou e dorme quando os tokens acabam.
+> Em Tóquio-3, até o fim do mundo tinha hora para o banho quente e a cerveja gelada.
 
 ![O Pen Pen anda até a geladeira, joga coisas para fora, reage a elas e, no fim, acha a cerveja](imagens/geladeira.gif)
+
+Todo mundo lembra dos EVAs, dos Anjos e do Shinji repetindo que não podia fugir. Eu
+lembro também do pinguim.
+
+Enquanto a humanidade decidia se merecia continuar existindo, o Pen Pen saía do
+banho, abria uma cerveja e voltava para a geladeira dele. Sem sincronização, sem
+trauma, sem Instrumentalidade. Talvez fosse o único naquele apartamento que já
+tinha entendido tudo.
+
+O **penpen-zzz** traz esse pinguim para o terminal. Ele mostra quanto uso ainda resta
+nos seus planos de IA e sente cada token junto com você. Com o plano cheio, veste os
+óculos e a capa do Kamina e acredita no você que acredita nele. Com o plano no fim,
+chora sentado em uma poça. Quando tudo acaba, vai para a caminha e dorme até a
+janela renovar.
+
+E, enquanto o Claude pensa, ele faz o que sempre fez de melhor: fuça a geladeira atrás
+de uma cerveja. Só que é uma geladeira de Tóquio-3, então nem tudo lá dentro é comida.
+
+Feito por fã, para fãs. *Omedetou!* 👏
+
+## Como fica no terminal
 
 ```
 Claude · dados de agora há pouco
