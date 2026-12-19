@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PENPEN = Path(__file__).with_name("penpen")
+MODULO = Path(__file__).with_name("penpen_zzz.py")
 
 
 class TestePenpen(unittest.TestCase):
@@ -167,7 +168,7 @@ class TestePenpen(unittest.TestCase):
         for mascote, altura in (("cabeca", 10), ("corpo", 14)):
             self.rodar("--mascote", mascote)
             with unittest.mock.patch.dict(os.environ, self.env):
-                m = runpy.run_path(str(PENPEN))
+                m = runpy.run_path(str(MODULO))
             for livre in (90, 60, 40, 10, 3, 0):
                 for passo in (None, *range(m["CAMINHO"] * 2)):
                     with self.subTest(mascote=mascote, livre=livre, passo=passo):
@@ -204,7 +205,7 @@ class TestePenpen(unittest.TestCase):
         self.assertEqual(largura("A"), parado)
 
     def test_caminhada_vai_e_volta(self):
-        m = runpy.run_path(str(PENPEN))
+        m = runpy.run_path(str(MODULO))
         for corpo in (True, False):
             for livre in (90, 60, 40, 10, 3):
                 quadros = [m["andando"](livre, passo, corpo) for passo in range(40)]
@@ -213,7 +214,7 @@ class TestePenpen(unittest.TestCase):
                 self.assertGreater(len({"\n".join(q) for q in quadros}), 8)
 
     def test_caminhada_segue_a_expressao(self):
-        m = runpy.run_path(str(PENPEN))
+        m = runpy.run_path(str(MODULO))
         self.assertEqual([nome for _, nome, _ in m["EXPRESSOES"]], list(m["ROSTOS_DE_LADO"]))
         quadros = {livre: "\n".join(m["andando"](livre, 0, True)) for livre in (76, 75, 50, 20, 5)}
         self.assertEqual(len(set(quadros.values())), 5)
@@ -231,7 +232,10 @@ class TestePenpen(unittest.TestCase):
         self.assertEqual(larguras, sorted(larguras, reverse=True))
         for cena in dados["scenes"]:
             self.assertEqual(cena["rows"], 7)
-            self.assertGreater(len(set(cena["frames"])), 40)
+            self.assertGreater(len(cena["frames"]), 40)
+            self.assertEqual(len(cena["frames"]), len(set(cena["frames"])))
+            self.assertEqual(set(cena["order"]), set(range(len(cena["frames"]))))
+            self.assertTrue(0 < cena["loopStart"] < cena["loopEnd"] < len(cena["order"]))
             for quadro in cena["frames"]:
                 self.assertEqual(len(base64.b64decode(quadro)), cena["columns"] * cena["rows"] * 12)
         # Com o mod mostrando o mascote, o rodapé fica só com as barras.
@@ -247,7 +251,7 @@ class TestePenpen(unittest.TestCase):
         self.assertEqual(self.rodar("--quadros").stdout, "null\n")
 
     def test_pe_de_apoio_nao_desliza(self):
-        m = runpy.run_path(str(PENPEN))
+        m = runpy.run_path(str(MODULO))
         for i, (passo, no_ar) in enumerate(m["PE"]):
             seguinte, seguinte_no_ar = m["PE"][(i + 1) % 8]
             if not no_ar and not seguinte_no_ar:
@@ -255,10 +259,10 @@ class TestePenpen(unittest.TestCase):
                 self.assertEqual(seguinte, passo - 1)
 
     def test_cena_da_geladeira(self):
-        m = runpy.run_path(str(PENPEN))
+        m = runpy.run_path(str(MODULO))
         for nome in m["ROSTOS_DE_LADO"]:
-            for percurso in (16, 8):
-                quadros, inicio, fim = m["cena_da_geladeira"](nome, percurso)
+            for percurso, sorteio in ((p, s) for p in (16, 8) for s in range(len(m["SORTEIOS"]))):
+                quadros, inicio, fim = m["cena_da_geladeira"](nome, percurso, sorteio)
                 self.assertTrue(0 < inicio < fim < len(quadros))
                 self.assertEqual({(len(q), len(linha)) for q in quadros for linha in q},
                                  {(14, len(quadros[0][0]))})
@@ -267,6 +271,19 @@ class TestePenpen(unittest.TestCase):
                 # A cerveja só aparece depois que a resposta chega.
                 for i, quadro in enumerate(quadros):
                     self.assertEqual("gVg" in "".join(quadro), i >= fim, (nome, i))
+
+    def test_cenas_guardadas(self):
+        self.rodar("--status", entrada=self.claude("A", 60))
+        m = runpy.run_path(str(MODULO))
+        possiveis = {m["cenas_em_json"]("cansado", i) + "\n" for i in range(len(m["SORTEIOS"]))}
+        self.assertEqual(len(possiveis), len(m["SORTEIOS"]))
+        pasta = self.pasta / "cache.cenas"
+        pasta.mkdir()
+        for i in range(len(m["SORTEIOS"])):  # desenhos de outra versão do programa
+            (pasta / f"cansado{i}-1.json").write_text("antigo")
+        for _ in range(12):
+            self.assertIn(self.rodar("--quadros").stdout, possiveis)
+        self.assertLessEqual(len(list(pasta.iterdir())), len(m["SORTEIOS"]))
 
 
 if __name__ == "__main__":

@@ -95,7 +95,8 @@ Sem os hooks, use `"refreshInterval": 60`: o resto funciona igual, só sem a cam
 Para uma animação fluida, a pasta `mod` traz um mod do Claude Code. Enquanto o
 Claude pensa, o Pen Pen sai do rodapé e, na faixa acima do campo de mensagem, vai
 até a geladeira e fica fuçando, jogando coisas para fora. Quando a resposta chega,
-ele acha a cerveja e comemora. A cena precisa de um terminal com 47 colunas ou
+ele acha a cerveja e comemora. A cada mensagem, o que sai da geladeira é sorteado, e
+há alguns easter eggs de *Evangelion* no meio da comida. A cena precisa de um terminal com 47 colunas ou
 mais, dos hooks acima e do comando `penpen` no `PATH`:
 
 ```sh

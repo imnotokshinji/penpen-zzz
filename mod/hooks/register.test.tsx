@@ -22,7 +22,7 @@ const cell = (letter: string) => `${letter}${CELL.slice(1)}`
 const FRAMES = ['I', 'J', 'K', 'L', 'M'].map(cell) // chegada, fuça, fuça, achou, achou
 const WALK = {
   ms: 80,
-  scenes: [{ columns: 1, rows: 1, loopStart: 1, loopEnd: 3, frames: FRAMES }],
+  scenes: [{ columns: 1, rows: 1, loopStart: 1, loopEnd: 3, order: [0, 1, 2, 3, 4], frames: FRAMES }],
 }
 
 const engine = (on: any, stdout: string) => {

@@ -7,7 +7,8 @@ type Scene = {
   rows: number
   loopStart: number
   loopEnd: number
-  frames: string[]
+  order: number[] // qual quadro mostrar em cada instante
+  frames: string[] // sem repetição
 }
 type Walk = { ms: number; scenes: Scene[] } // da cena mais larga para a mais estreita
 
@@ -99,7 +100,7 @@ export const register: Register = on => {
         if (!isEnding && frame >= scene.loopEnd) {
           frame = scene.loopStart
         }
-        const cells = scene.frames[frame]
+        const cells = scene.frames[scene.order[frame] ?? -1]
         if (cells === undefined) {
           stop()
           $.ui.invalidate('ui.render')
@@ -116,7 +117,7 @@ export const register: Register = on => {
         key="penpen"
         columns={scene.columns}
         rows={scene.rows}
-        cells={scene.frames[frame] ?? ''}
+        cells={scene.frames[scene.order[frame] ?? -1] ?? ''}
       />
     )
   })
