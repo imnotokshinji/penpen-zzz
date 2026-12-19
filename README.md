@@ -15,10 +15,10 @@ tinha entendido tudo.
 
 
 O **penpen-zzz** traz esse pinguim para o terminal. Ele mostra quanto uso ainda resta
-nos seus planos de IA e sente cada token junto com você. Com o plano cheio, veste os
-óculos e a capa do Kamina e acredita no você que acredita nele. Com o plano no fim,
-chora sentado em uma poça. Quando tudo acaba, vai para a caminha e dorme até a
-janela renovar.
+nos seus planos de IA e sente cada token junto com você. De vez em quando, sem
+avisar, aparece com os óculos e a capa do Kamina e acredita no você que acredita
+nele. Com o plano no fim, chora sentado em uma poça. Quando tudo acaba, vai para a
+caminha e dorme até a janela renovar.
 
 E, enquanto o Claude pensa, ele faz o que sempre fez de melhor: fuça a geladeira atrás
 de uma cerveja. Só que é uma geladeira de Tóquio-3, então nem tudo lá dentro é comida.
@@ -83,12 +83,17 @@ A expressão dele acompanha a janela com menos uso livre:
 
 | Uso livre | Pen Pen | Expressão |
 | --- | :---: | --- |
-| Mais de 75% | <img src="imagens/descolado.png" alt="Pen Pen de óculos escuros e capa azul" height="120"> | Descolado, de óculos escuros pontudos, capa azul e asa erguida |
 | Mais de 50% | <img src="imagens/tranquilo.png" alt="Pen Pen em pé" height="120"> | Tranquilo |
 | Mais de 20% | <img src="imagens/cansado.png" alt="Pen Pen sentado, com as pálpebras caídas" height="120"> | Cansado, com as pálpebras caídas; senta no chão |
 | Mais de 5% | <img src="imagens/preocupado.png" alt="Pen Pen sentado, suando" height="120"> | Preocupado, com olhos vermelhos e suor; sentado |
 | 5% ou menos | <img src="imagens/desesperado.png" alt="Pen Pen sentado, chorando" height="120"> | Desesperado, chorando rios; sentado em uma poça de lágrimas |
 | Acabou | <img src="imagens/dormindo.png" alt="Pen Pen dormindo na caminha" height="120"> | Deitado na caminha, dormindo até a janela renovar |
+
+<img src="imagens/descolado.png" alt="Pen Pen de óculos escuros e capa azul" height="120">
+
+**Easter egg:** a cada início do Claude Code há uma chance em cinco de ele vir
+descolado, de óculos escuros pontudos, capa azul e asa erguida. O visual dura a sessão
+toda, no rodapé e na cena da geladeira, enquanto restar mais de 50% de uso livre.
 
 Ele só senta na versão de corpo inteiro. Enquanto o Claude pensa, ele anda de um
 lado para o outro no rodapé, gingando e com a expressão do momento: cansado ou

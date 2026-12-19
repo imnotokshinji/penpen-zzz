@@ -196,13 +196,15 @@ SORTEIOS = [(PEIXE, "ramiel"), (MACA, "walkman"), (LEITE, "lanca"), (PEIXE, "mas
             (MACA, "eva"), (LEITE, "monolito"), (PEIXE, "plug"), (MACA, "campo_at")]
 INTERROGACAO = ["ttt", "..t", ".t.", "...", ".t."]
 EXCLAMACAO = ["Y", "Y", "Y", ".", "Y"]
+# O easter egg das sessões sorteadas: capa e óculos escuros pontudos, inspirados nos do
+# Kamina, de Gurren Lagann. O contorno preto e as penas mais escuras destacam a lente.
+DESCOLADO = ("descolado", {
+    0: "..r..KKKKKKK..r..", 1: "a.rrrKKKKKKKrrr.a", 2: "aaPPrrKKKKKrrPPaa",
+    3: "PaaaPPPPPPPPPaaaP", 4: ".PaaaaWaaaaaWaaP.", 5: "..PaaWaaPaaWaaP..",
+    6: "...KPddYYYddPK...", 7: "...KWWOWWWOWWK..."})
+CHANCE_DA_CAPA = 5  # uma em cada tantas sessões
 # (uso livre acima de, nome, linhas do rosto que mudam)
 EXPRESSOES = [
-    # Óculos escuros pontudos, inspirados nos do Kamina, de Gurren Lagann.
-    # O contorno preto e as penas mais escuras destacam a lente.
-    (75, "descolado", {0: "..r..KKKKKKK..r..", 1: "a.rrrKKKKKKKrrr.a", 2: "aaPPrrKKKKKrrPPaa",
-                       3: "PaaaPPPPPPPPPaaaP", 4: ".PaaaaWaaaaaWaaP.", 5: "..PaaWaaPaaWaaP..",
-                       6: "...KPddYYYddPK...", 7: "...KWWOWWWOWWK..."}),
     (50, "tranquilo", {}),
     (20, "cansado", {3: "RRKLLRKRLLKRR", 4: ".RKLLLRLLLKR."}),
     (5, "preocupado", {1: "RRRKKKKDKKRRR", 2: ".RRRRKKDRRRR.", 4: ".RKWVWRWVWKR."}),
@@ -378,14 +380,14 @@ def mascote_escolhido():
     return nome if nome in MASCOTES else "cabeca"
 
 
-def desenho_do_mascote(livre, passo=None):
+def desenho_do_mascote(livre, passo=None, capa=False):
     """Os pixels do mascote; "passo" é o instante da caminhada, se estiver andando."""
     if livre < 1:
         return NA_CAMINHA  # o uso de alguma janela acabou
     corpo = mascote_escolhido() == "corpo"
     if passo is not None:
-        return andando(livre, passo, corpo)
-    nome, mudancas = expressao(livre)
+        return andando(livre, passo, corpo, capa)
+    nome, mudancas = expressao(livre, capa)
     rosto = [mudancas.get(i, linha) for i, linha in enumerate(ROSTO)]
     if not corpo:
         return rosto + (COLEIRA_COM_CAPA if nome == "descolado" else COLEIRA)
@@ -398,7 +400,20 @@ def desenho_do_mascote(livre, passo=None):
     return ["." * len(ROSTO[0])] * 2 + rosto + (NA_POCA if nome == "desesperado" else SENTADO)
 
 
-def expressao(livre):
+def sessao_de_capa(sessao):
+    """Se a sessão foi sorteada para ter o Pen Pen de capa e óculos.
+
+    O sorteio sai do próprio identificador, que é aleatório e novo a cada início do
+    Claude Code: assim, o rodapé e o mod combinam sem guardar nada."""
+    from binascii import crc32
+    return bool(sessao) and crc32(str(sessao).encode("utf-8", "replace")) % CHANCE_DA_CAPA == 0
+
+
+def expressao(livre, capa=False):
+    """(nome, linhas do rosto que mudam). A capa só troca a expressão tranquila:
+    com pouco uso, ele continua avisando pelo rosto."""
+    if capa and livre > EXPRESSOES[0][0]:
+        return DESCOLADO
     return next((nome, linhas) for minimo, nome, linhas in EXPRESSOES if livre > minimo)
 
 
@@ -454,9 +469,9 @@ def espelhar(pixels):
     return [linha[::-1] for linha in pixels]
 
 
-def andando(livre, passo, corpo):
+def andando(livre, passo, corpo, capa=False):
     """A caminhada do rodapé, com um quadro por segundo: vai e volta."""
-    nome = expressao(livre)[0]
+    nome = expressao(livre, capa)[0]
     posicao = ROSTOS_DE_LADO[nome][0] * passo % (2 * CAMINHO)
     volta = posicao >= CAMINHO
     if volta:
@@ -717,8 +732,9 @@ def mostrar_quadros():
     if livre < 1:
         print("null")
         return
-    nome = expressao(livre)[0]
-    marca = marca_de_atividade(os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    sessao = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    nome = expressao(livre, sessao_de_capa(sessao))[0]
+    marca = marca_de_atividade(sessao)
     if marca:
         try:
             marca.parent.mkdir(parents=True, exist_ok=True)
@@ -736,7 +752,8 @@ def no_mod(sessao, livre):
     if pensando(sessao):
         return marca.with_suffix(".mod").exists()
     try:  # a comemoração, logo depois da resposta
-        duracao_dela = COMEMORACAO * ROSTOS_DE_LADO[expressao(livre)[0]][1] / 1000
+        nome = expressao(livre, sessao_de_capa(sessao))[0]
+        duracao_dela = COMEMORACAO * ROSTOS_DE_LADO[nome][1] / 1000
         return time.time() - marca.with_suffix(".fim").stat().st_mtime < duracao_dela + 0.3
     except OSError:
         return False
@@ -759,6 +776,9 @@ def mostrar_expressoes():
         print(f"\n{nome}: {faixa}")
         for parado, anda in zip(mascote(maximo), mascote(maximo, 0)):
             print(f"{parado}    {anda}".rstrip())
+    print(f"\ndescolado: easter egg, em uma a cada {CHANCE_DA_CAPA} sessões, em média")
+    for parado, anda in zip(mascote(100, capa=True), mascote(100, 0, capa=True)):
+        print(f"{parado}    {anda}".rstrip())
     print("\ndormindo: o uso acabou\n" + "\n".join(mascote(0)) + "\n")
 
 
@@ -773,10 +793,10 @@ def escolher_mascote(nome):
     return 0
 
 
-def ao_lado(livre, textos, passo=None):
+def ao_lado(livre, textos, passo=None, capa=False):
     """Junta o mascote e os textos, centralizando os textos na vertical."""
-    desenho = mascote(livre, passo)
-    largura = len(desenho_do_mascote(livre, passo)[0])
+    desenho = mascote(livre, passo, capa)
+    largura = len(desenho_do_mascote(livre, passo, capa)[0])
     textos = [""] * ((len(desenho) - len(textos)) // 2) + textos
     altura = max(len(desenho), len(textos))
     desenho = desenho + [" " * largura] * (altura - len(desenho))
@@ -784,9 +804,9 @@ def ao_lado(livre, textos, passo=None):
     return [f"{d}  {t}".rstrip() for d, t in zip(desenho, textos)]
 
 
-def mascote(livre, passo=None):
+def mascote(livre, passo=None, capa=False):
     """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
-    pixels = desenho_do_mascote(livre, passo)
+    pixels = desenho_do_mascote(livre, passo, capa)
     linhas = []
     for cima, baixo in zip(pixels[::2], pixels[1::2]):
         linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
@@ -841,7 +861,7 @@ def linha_de_status():
     if menor >= 1 and no_mod(sessao, menor):
         print("\n".join(textos))
         return
-    print("\n".join(ao_lado(menor, textos, passo)))
+    print("\n".join(ao_lado(menor, textos, passo, sessao_de_capa(sessao))))
 
 
 def painel():

@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 import unittest.mock
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -157,8 +158,8 @@ class TestePenpen(unittest.TestCase):
         for mascote in ("cabeca", "corpo"):
             self.rodar("--mascote", mascote)
             rostos = [self.rodar("--status", entrada=self.claude("A", usado)).stdout.split("livre")[0]
-                      .rsplit("5h", 1)[0] for usado in (0, 25, 50, 80, 95, 100)]
-            self.assertEqual(len(set(rostos)), 6)
+                      .rsplit("5h", 1)[0] for usado in (0, 50, 80, 95, 100)]
+            self.assertEqual(len(set(rostos)), 5)
         resposta = self.rodar("--expressoes")
         self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
         for nome in ("descolado", "tranquilo", "cansado", "preocupado", "desesperado", "dormindo"):
@@ -169,10 +170,10 @@ class TestePenpen(unittest.TestCase):
             self.rodar("--mascote", mascote)
             with unittest.mock.patch.dict(os.environ, self.env):
                 m = runpy.run_path(str(MODULO))
-            for livre in (90, 60, 40, 10, 3, 0):
+            for livre, capa in ((90, True), (90, False), (40, True), (10, False), (3, False), (0, True)):
                 for passo in (None, *range(m["CAMINHO"] * 2)):
-                    with self.subTest(mascote=mascote, livre=livre, passo=passo):
-                        desenho = m["desenho_do_mascote"](livre, passo)
+                    with self.subTest(mascote=mascote, livre=livre, passo=passo, capa=capa):
+                        desenho = m["desenho_do_mascote"](livre, passo, capa)
                         self.assertEqual(len(desenho), altura if livre else 14)
                         self.assertEqual(len({len(linha) for linha in desenho}), 1)
                         letras = set("".join(desenho)) - {"."}
@@ -191,14 +192,14 @@ class TestePenpen(unittest.TestCase):
             saida = self.rodar("--status", entrada=self.claude(sessao, usado)).stdout
             linha = next(l for l in saida.splitlines() if "5h" in l)
             return re.sub(r"\x1b\[[0-9;]*m", "", linha).index("5h")
-        parado = largura("A")
+        parado, outra = largura("A"), largura("B")  # a capa sorteada muda a largura
         for args in ("--pensando", "--parou"):
             for entrada in ("", "[]", "{}", '{"session_id": "../.."}', '{"session_id": "A"}'):
                 resposta = self.rodar(args, entrada=entrada)
                 self.assertEqual((resposta.returncode, resposta.stdout, resposta.stderr), (0, "", ""))
             if args == "--pensando":
                 self.assertGreater(largura("A"), parado)
-                self.assertEqual(largura("B"), parado)  # outra sessão, parada
+                self.assertEqual(largura("B"), outra)  # outra sessão, parada
         self.assertEqual(largura("A"), parado)
         self.rodar("--pensando", entrada='{"session_id": "A"}')
         os.utime(self.pasta / "cache.ativas/A", (0, 0))  # marca esquecida
@@ -207,20 +208,40 @@ class TestePenpen(unittest.TestCase):
     def test_caminhada_vai_e_volta(self):
         m = runpy.run_path(str(MODULO))
         for corpo in (True, False):
-            for livre in (90, 60, 40, 10, 3):
-                quadros = [m["andando"](livre, passo, corpo) for passo in range(40)]
+            for livre, capa in ((90, True), (90, False), (40, False), (10, False), (3, False)):
+                quadros = [m["andando"](livre, passo, corpo, capa) for passo in range(40)]
                 inicios = [min(len(l) - len(l.lstrip(".")) for l in q) for q in quadros]
                 self.assertGreaterEqual(max(inicios) - min(inicios), m["CAMINHO"] - 4)
                 self.assertGreater(len({"\n".join(q) for q in quadros}), 8)
 
     def test_caminhada_segue_a_expressao(self):
         m = runpy.run_path(str(MODULO))
-        self.assertEqual([nome for _, nome, _ in m["EXPRESSOES"]], list(m["ROSTOS_DE_LADO"]))
-        quadros = {livre: "\n".join(m["andando"](livre, 0, True)) for livre in (76, 75, 50, 20, 5)}
-        self.assertEqual(len(set(quadros.values())), 5)
-        for livre, quadro in quadros.items():
-            for letra in "au":  # óculos e capa só acima de 75%
-                self.assertEqual(letra in quadro, livre > 75, livre)
+        self.assertEqual(["descolado"] + [nome for _, nome, _ in m["EXPRESSOES"]],
+                         list(m["ROSTOS_DE_LADO"]))
+        for capa, diferentes in ((False, 4), (True, 4)):
+            quadros = {livre: "\n".join(m["andando"](livre, 0, True, capa))
+                       for livre in (100, 51, 50, 20, 5)}
+            self.assertEqual(len(set(quadros.values())), diferentes)
+            for livre, quadro in quadros.items():
+                for letra in "au":  # óculos e capa só no easter egg, e com uso de sobra
+                    self.assertEqual(letra in quadro, capa and livre > 50, (livre, capa))
+
+    def test_capa_sorteada_por_sessao(self):
+        m = runpy.run_path(str(MODULO))
+        sorteada = m["sessao_de_capa"]
+        sessoes = [str(uuid.UUID(int=i * 0x9E3779B97F4A7C15F39CC0605CEDC835 % 2**128)) for i in range(5000)]
+        self.assertAlmostEqual(sum(map(sorteada, sessoes)) / 5000, 1 / m["CHANCE_DA_CAPA"], delta=0.03)
+        for vazia in ("", None, []):
+            self.assertFalse(sorteada(vazia))
+        com, sem = next(filter(sorteada, sessoes)), next(s for s in sessoes if not sorteada(s))
+        self.rodar("--mascote", "corpo")
+        for sessao, capa in ((com, True), (sem, False)):
+            for _ in range(2):  # não muda no meio da sessão
+                rodape = self.rodar("--status", entrada=self.claude(sessao, 10)).stdout
+                self.assertEqual("38;5;33" in rodape, capa)
+            self.env["CLAUDE_CODE_SESSION_ID"] = sessao  # o mod combina com o rodapé
+            ms = json.loads(self.rodar("--quadros").stdout)["ms"]
+            self.assertEqual(ms, m["ROSTOS_DE_LADO"]["descolado" if capa else "tranquilo"][1])
 
     def test_quadros_do_mod(self):
         self.rodar("--mascote", "corpo")

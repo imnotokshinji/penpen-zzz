@@ -129,6 +129,7 @@ def main():
     poses = {nome: minimo + 1 for minimo, nome, _ in penpen.EXPRESSOES}
     for nome, livre in {**poses, "dormindo": 0}.items():
         (PASTA / f"{nome}.png").write_bytes(png(ampliar(penpen.desenho_do_mascote(livre))))
+    (PASTA / "descolado.png").write_bytes(png(ampliar(penpen.desenho_do_mascote(100, capa=True))))
 
     nome = "tranquilo"
     eggs = [egg for _, egg in penpen.SORTEIOS]
