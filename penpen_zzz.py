@@ -100,14 +100,15 @@ ANDANDO = [
 ]
 # Cada expressão também muda o rosto de lado: (colunas por passo no rodapé, duração
 # do quadro no mod em ms, linhas que mudam)
+COMEMORACAO = 30  # quadros
 ROSTOS_DE_LADO = {
-    "descolado": (3, 75, {0: "....KKKKK.....", 1: "a.rKKKKKKK....", 2: "aaPrrKKKKKK...",
+    "descolado": (3, 100, {0: "....KKKKK.....", 1: "a.rKKKKKKK....", 2: "aaPrrKKKKKK...",
                       3: "aaaaPPPPPPP...", 4: "PaaaaaaWaaP...", 5: "r.PPaaWaaPYYYY",
                       6: "...KKPddPWOOO."}),
-    "tranquilo": (3, 70, {}),
-    "cansado": (2, 110, {3: "RRRRRRKLLLK...", 4: "..RRRKLLLLK..."}),
-    "preocupado": (3, 60, {0: "R...KKKKK..D..", 1: "RR.KKKKKKK.D..", 4: "..RRRKWWVWK..."}),
-    "desesperado": (2, 90, {2: "DRRRRKKKKKK...", 4: "..RRRKPPPPK...", 5: "R.RRKKWDtWYYYY",
+    "tranquilo": (3, 95, {}),
+    "cansado": (2, 145, {3: "RRRRRRKLLLK...", 4: "..RRRKLLLLK..."}),
+    "preocupado": (3, 80, {0: "R...KKKKK..D..", 1: "RR.KKKKKKK.D..", 4: "..RRRKWWVWK..."}),
+    "desesperado": (2, 120, {2: "DRRRRKKKKKK...", 4: "..RRRKPPPPK...", 5: "R.RRKKWDtWYYYY",
                         6: "D..KKKWDtWMMO."}),
 }
 # Tronco de lado: as posições da asa, para trás, no meio e para a frente.
@@ -577,7 +578,7 @@ def cena_da_geladeira(nome, percurso, sorteio=0):
         fucar(i)
     fim = len(quadros)
 
-    for i in range(30):  # achou!
+    for i in range(COMEMORACAO):  # achou!
         pulo = i % 6 >= 3
         quadro(espelhar(de_lado(nome, latinha=True, pulo=pulo)), perto - 8, aberta=i < 10,
                extras=[(EXCLAMACAO, perto - 5, 0)])
@@ -717,7 +718,7 @@ def mostrar_quadros():
     print(cenas_guardadas(nome, sortear()))
 
 
-def no_mod(sessao):
+def no_mod(sessao, livre):
     """Se o mod está mostrando o mascote, o rodapé fica só com as barras."""
     marca = marca_de_atividade(sessao)
     if not marca:
@@ -725,7 +726,8 @@ def no_mod(sessao):
     if pensando(sessao):
         return marca.with_suffix(".mod").exists()
     try:  # a comemoração, logo depois da resposta
-        return time.time() - marca.with_suffix(".fim").stat().st_mtime < 3
+        duracao_dela = COMEMORACAO * ROSTOS_DE_LADO[expressao(livre)[0]][1] / 1000
+        return time.time() - marca.with_suffix(".fim").stat().st_mtime < duracao_dela + 0.3
     except OSError:
         return False
 
@@ -826,7 +828,7 @@ def linha_de_status():
     textos = textos or ["Uso do plano: aguardando a primeira resposta"]
     sessao = entrada.get("session_id", "")
     passo = int(time.time()) if pensando(sessao) else None
-    if menor >= 1 and no_mod(sessao):
+    if menor >= 1 and no_mod(sessao, menor):
         print("\n".join(textos))
         return
     print("\n".join(ao_lado(menor, textos, passo)))

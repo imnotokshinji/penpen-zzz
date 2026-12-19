@@ -243,7 +243,12 @@ class TestePenpen(unittest.TestCase):
         self.rodar("--parou", entrada='{"session_id": "A"}')
         # Ainda na comemoração; alguns segundos depois, ele volta ao rodapé.
         self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 1)
-        os.utime(self.pasta / "cache.ativas/A.fim", (0, 0))
+        fim = self.pasta / "cache.ativas/A.fim"
+        cena = dados["scenes"][0]
+        comemoracao = (len(cena["order"]) - cena["loopEnd"]) * dados["ms"] / 1000
+        os.utime(fim, (time.time() - comemoracao + 0.3,) * 2)
+        self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 1)
+        os.utime(fim, (time.time() - comemoracao - 1,) * 2)
         self.assertEqual(len(self.rodar("--status", entrada=self.claude("A", 60)).stdout.splitlines()), 7)
         self.rodar("--parou", entrada='{"session_id": "A"}')
         self.assertEqual(list((self.pasta / "cache.ativas").iterdir()), [])
