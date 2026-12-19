@@ -677,6 +677,29 @@ def cenas_guardadas(nome, sorteio):
     return texto
 
 
+def sortear():
+    """O próximo easter egg. Nenhum se repete antes de todos aparecerem."""
+    arquivo = ARQUIVO.with_suffix(".sorteio")
+    todos = list(range(len(SORTEIOS)))
+    try:
+        dados = json.loads(arquivo.read_text())
+        ultimo = dados["ultimo"]
+        faltam = [i for i in todos if i in dados["faltam"]]
+    except (OSError, ValueError, TypeError, KeyError):
+        ultimo, faltam = None, []
+    if not faltam:
+        faltam = [i for i in todos if i != ultimo]
+    escolhido = faltam.pop(int.from_bytes(os.urandom(4), "little") % len(faltam))
+    try:
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        temp = arquivo.with_suffix(f".{os.getpid()}.tmp")
+        temp.write_text(json.dumps({"ultimo": escolhido, "faltam": faltam}))
+        temp.replace(arquivo)
+    except OSError:
+        pass  # sem espaço ou permissão: o sorteio só perde a memória
+    return escolhido
+
+
 def mostrar_quadros():
     """Chamado pelo mod: as animações em JSON, da mais larga para a mais estreita, ou null se ele estiver dormindo."""
     livre = min((livre for _, _, livre, _ in janelas(ler())), default=100)
@@ -691,7 +714,7 @@ def mostrar_quadros():
             marca.with_suffix(".mod").touch()
         except OSError:
             pass
-    print(cenas_guardadas(nome, time.time_ns() // 1000 % len(SORTEIOS)))
+    print(cenas_guardadas(nome, sortear()))
 
 
 def no_mod(sessao):

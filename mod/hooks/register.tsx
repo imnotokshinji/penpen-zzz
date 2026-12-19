@@ -15,6 +15,9 @@ type Walk = { ms: number; scenes: Scene[] } // da cena mais larga para a mais es
 // O desenho vem do comando `penpen`; o mod só exibe os quadros.
 export const register: Register = on => {
   let walk: Walk | null = null
+  let upcoming: Walk | null | undefined // a próxima volta; undefined enquanto não chega
+  let fetchNext = () => {}
+  let turn = 0
   let playing: Scene | null = null
   let isEnding = false
   let frame = 0
@@ -44,19 +47,36 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       stop()
       walk = null
-      void (async () => {
+      upcoming = undefined
+      turn += 1
+      const current = turn
+      // Cada chamada sorteia outro easter egg.
+      const fetchWalk = async (): Promise<Walk | null | undefined> => {
         try {
           const env = await $.process.hookEnv()
           const { exitCode, stdout } = await $.process.run(['penpen', '--quadros'], {
             env,
             timeoutMs: 5000,
           })
-          walk = exitCode === 0 ? (JSON.parse(stdout) as Walk | null) : null
+          return exitCode === 0 ? (JSON.parse(stdout) as Walk | null) : undefined
         } catch {
-          walk = null // sem o comando, o rodapé continua funcionando sozinho
+          return undefined // sem o comando, o rodapé continua funcionando sozinho
         }
-        $.ui.invalidate('ui.render')
-      })()
+      }
+      fetchNext = () => {
+        upcoming = undefined
+        void fetchWalk().then(fetched => {
+          if (turn === current) {
+            upcoming = fetched
+          }
+        })
+      }
+      void fetchWalk().then(first => {
+        if (turn === current) {
+          walk = first ?? null
+          $.ui.invalidate('ui.render')
+        }
+      })
     }
 
     return next(e)
@@ -95,19 +115,38 @@ export const register: Register = on => {
       stop()
       playing = scene
       frame = 0
-      timer = $.clock.every(walk.ms, async () => {
-        frame += 1
-        if (!isEnding && frame >= scene.loopEnd) {
-          frame = scene.loopStart
+      const tick = async () => {
+        if (playing === null) {
+          return
         }
-        const cells = scene.frames[scene.order[frame] ?? -1]
+        frame += 1
+        if (!isEnding && frame >= playing.loopEnd) {
+          // Outra volta, com outro easter egg. Se ele ainda não chegou, repete este.
+          const { columns, rows } = playing
+          const other = upcoming?.scenes.find(s => s.columns === columns && s.rows === rows)
+          if (upcoming && other) {
+            const isPaceNew = upcoming.ms !== walk?.ms
+            walk = upcoming
+            playing = other
+            if (isPaceNew) {
+              timer?.cancel()
+              timer = $.clock.every(walk.ms, tick)
+            }
+          }
+          frame = playing.loopStart
+        }
+        if (!isEnding && frame === playing.loopStart) {
+          fetchNext()
+        }
+        const cells = playing.frames[playing.order[frame] ?? -1]
         if (cells === undefined) {
           stop()
           $.ui.invalidate('ui.render')
           return
         }
         await $.ui.blit({ requestId, key: 'penpen', cells })
-      })
+      }
+      timer = $.clock.every(walk.ms, tick)
     }
 
     const { Raster } = $.ui.resolve(e)

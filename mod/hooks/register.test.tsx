@@ -25,11 +25,15 @@ const WALK = {
   scenes: [{ columns: 1, rows: 1, loopStart: 1, loopEnd: 3, order: [0, 1, 2, 3, 4], frames: FRAMES }],
 }
 
-const engine = (on: any, stdout: string) => {
+const engine = (on: any, ...stdouts: string[]) => {
+  let calls = 0
   const clock = mock.clock(on)
   const blits: string[] = []
   on('process.hookEnv', () => ({ value: {} }))
-  on('process.run', () => ({ value: { exitCode: 0, stdout, stderr: '' } }))
+  on('process.run', () => {
+    const stdout = stdouts[Math.min(calls++, stdouts.length - 1)]
+    return { value: { exitCode: stdout === 'erro' ? 1 : 0, stdout, stderr: '' } }
+  })
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.blit', (_: unknown, e: any) => {
     blits.push(e.cells[0])
@@ -56,6 +60,39 @@ test('corre enquanto o Claude pensa', async ($, on) => {
   await ui.unmount()
 })
 
+const end = (reason: 'answer' | 'aborted') =>
+  ({ turnId: 't1', answer: '', durationMs: 1, isAborted: reason === 'aborted', reason }) as const
+
+const other = (letters: string[], ms = 80) =>
+  JSON.stringify({ ms, scenes: [{ ...WALK.scenes[0], frames: letters.map(cell) }] })
+
+test('troca de easter egg a cada volta', async ($, on) => {
+  const { clock, blits } = engine(
+    on,
+    JSON.stringify(WALK),
+    other(['I', 'N', 'O', 'P', 'Q']),
+    other(['I', 'R', 'S', 'T', 'U'], 40),
+    'erro',
+  )
+  await $.turn.start({ text: 'oi', turnId: 't1' })
+  await clock.advance(0)
+  const ui = await $.ui.mount({ ...BAND, props: props(true) })
+  for (let i = 0; i < 5; i++) {
+    await clock.advance(80)
+  }
+  expect(blits.join('')).toBe('JKNOR')
+  // O ritmo acompanha a cena nova e, sem outra cena, ela se repete.
+  for (let i = 0; i < 4; i++) {
+    await clock.advance(40)
+  }
+  expect(blits.join('')).toBe('JKNORSRSR')
+  // A comemoração é a da cena que está na tela.
+  await $.turn.complete(end('answer'))
+  await clock.advance(40)
+  expect(blits.join('')).toBe('JKNORSRSRU')
+  await ui.unmount()
+})
+
 test('some quando o Claude para, e em terminal estreito', async ($, on) => {
   const { clock } = engine(on, JSON.stringify(WALK))
   await $.turn.start({ text: 'oi', turnId: 't1' })
@@ -77,9 +114,6 @@ test('não aparece quando ele está dormindo', async ($, on) => {
   expect(await ui.find({ type: 'Raster' })).toBeUndefined()
   await ui.unmount()
 })
-
-const end = (reason: 'answer' | 'aborted') =>
-  ({ turnId: 't1', answer: '', durationMs: 1, isAborted: reason === 'aborted', reason }) as const
 
 test('acha a cerveja quando a resposta chega, e depois some', async ($, on) => {
   const { clock, blits } = engine(on, JSON.stringify(WALK))

@@ -272,6 +272,19 @@ class TestePenpen(unittest.TestCase):
                 for i, quadro in enumerate(quadros):
                     self.assertEqual("gVg" in "".join(quadro), i >= fim, (nome, i))
 
+    def test_sorteio_sem_repeticao(self):
+        self.env["USO_CACHE"] = str(self.pasta / "outro.json")
+        codigo = (f"import sys; sys.path.insert(0, {str(MODULO.parent)!r}); import penpen_zzz as p; "
+                  "print(len(p.SORTEIOS), *(p.sortear() for _ in range(80)))")
+        saida = subprocess.run([sys.executable, "-c", codigo], env=self.env, capture_output=True,
+                               text=True, check=True).stdout
+        total, *ordem = map(int, saida.split())
+        self.assertEqual(set(ordem[:total]), set(range(total)))
+        self.assertTrue(all(a != b for a, b in zip(ordem, ordem[1:])))
+        for estragado in ("", "[]", "{}", '{"ultimo": 1, "faltam": 3}', '{"ultimo": 1, "faltam": [99]}'):
+            (self.pasta / "outro.sorteio").write_text(estragado)
+            subprocess.run([sys.executable, "-c", codigo], env=self.env, capture_output=True, check=True)
+
     def test_cenas_guardadas(self):
         self.rodar("--status", entrada=self.claude("A", 60))
         m = runpy.run_path(str(MODULO))
