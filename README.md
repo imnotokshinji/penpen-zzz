@@ -53,12 +53,18 @@ uso --mascote corpo    # corpo inteiro, 7 linhas
 uso --mascote cabeca   # só a cabeça, 5 linhas (padrão)
 ```
 
-Ele mostra a situação da janela com menos uso livre:
+A expressão dele acompanha a janela com menos uso livre:
 
-- olhos verdes: mais de 20% livre;
-- olhos vermelhos: 20% ou menos;
-- deitado, dormindo com bolinhas de "Z": o uso acabou. Ele acorda quando a janela
-  renova.
+| Uso livre | Expressão |
+| --- | --- |
+| Mais de 75% | Feliz, com o bico aberto |
+| Mais de 50% | Tranquilo |
+| Mais de 20% | Cansado, com as pálpebras caídas |
+| Mais de 5% | Preocupado, com olhos vermelhos e suor |
+| 5% ou menos | Desesperado, de olhos apertados e com lágrimas |
+| Acabou | Deitado, dormindo até a janela renovar |
+
+Para ver todas, rode `uso --expressoes`.
 
 A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
 

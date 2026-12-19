@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -148,6 +149,29 @@ class TesteUso(unittest.TestCase):
         resposta = self.rodar("--status", entrada=self.claude("A", 60))
         self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
         self.assertIn("40% livre", resposta.stdout)
+
+    def test_expressoes(self):
+        for mascote in ("cabeca", "corpo"):
+            self.rodar("--mascote", mascote)
+            rostos = [self.rodar("--status", entrada=self.claude("A", usado)).stdout.split("livre")[0]
+                      .rsplit("5h", 1)[0] for usado in (0, 25, 50, 80, 95, 100)]
+            self.assertEqual(len(set(rostos)), 6)
+        resposta = self.rodar("--expressoes")
+        self.assertEqual((resposta.returncode, resposta.stderr), (0, ""))
+        for nome in ("feliz", "tranquilo", "cansado", "preocupado", "desesperado", "dormindo"):
+            self.assertIn(nome, resposta.stdout)
+
+    def test_desenhos_alinhados(self):
+        uso = runpy.run_path(str(USO))
+        base = uso["ROSTO"]
+        for desenho in (uso["CABECA"], uso["CORPO"], uso["DORMINDO"]):
+            self.assertEqual((len({len(linha) for linha in desenho}), len(desenho) % 2), (1, 0))
+            for letra in set("".join(desenho)) - {"."}:
+                self.assertTrue(letra in uso["CORES"] or letra in uso["CELULAS"], letra)
+        for _, nome, linhas in uso["EXPRESSOES"]:
+            for i, linha in linhas.items():
+                self.assertEqual(len(linha), len(base[i]), nome)
+                self.assertLessEqual(set(linha) - {"."}, set(uso["CORES"]), nome)
 
 
 if __name__ == "__main__":

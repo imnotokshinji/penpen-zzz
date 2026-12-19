@@ -4,6 +4,8 @@
   uso            painel no terminal, com os últimos dados recebidos
   uso --mascote cabeca|corpo
                  escolhe o desenho do painel e do rodapé
+  uso --expressoes
+                 mostra todas as expressões do mascote
   uso --status   modo linha de status (o Claude Code envia um JSON pela entrada padrão)
 
 Os dados vêm do próprio Claude Code e dos registros locais do Codex CLI;
@@ -23,17 +25,15 @@ CONFIG = Path(os.environ.get("USO_CONFIG", Path.home() / ".config/uso-ia.json"))
 CODEX = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
-# Pen Pen em pixel art: cada letra é um pixel. Nos olhos, "e" é o contorno branco,
-# "b" e "o" são branco e íris, e "c" e "p", branco e pupila. Na coleira cromada,
-# "S" é o brilho, "s" a sombra, "T" a plaquinha e os números, as letras do nome.
+# Pen Pen em pixel art: cada letra é um pixel, com a cor definida em CORES.
 ROSTO = [
     "R...KKKKK...R",
     "RRRKKKKKKKRRR",
     ".RRRRKKKRRRR.",
-    "RRKeeRKReeKRR",
-    ".RKbobRbobKR.",
-    "R.KcpcYcpcK.R",
-    "..KeeYYYeeK..",
+    "RRKWWRKRWWKRR",
+    ".RKWGWRWGWKR.",
+    "R.KWPWYWPWK.R",
+    "..KWWYYYWWK..",
     "...KKOOOKK...",
 ]
 CABECA = ROSTO + [
@@ -56,13 +56,24 @@ DORMINDO = [
     ".KKKKRRRR..KKKKKK....",
     ".KWWWWRRRRKKKKKKKKK..",
     ".WWWWWWRSKKKKKKKKKKK.",
-    "YWpppWKKSSKKKKKKKKKYY",
+    "YWPPPWKKSSKKKKKKKKKYY",
     "YYYWWWKT123TWWWWWWWYY",
     ".OOKKKKT123TWWWWWWW..",
 ]
+# (uso livre acima de, nome, linhas do rosto que mudam)
+EXPRESSOES = [
+    (75, "feliz", {4: ".RKWPWRWPWKR.", 5: "R.KPWPYPWPK.R", 6: "..KHWYYYWHK..",
+                   7: "...KKOMOKK..."}),
+    (50, "tranquilo", {}),
+    (20, "cansado", {3: "RRKLLRKRLLKRR", 4: ".RKLLLRLLLKR."}),
+    (5, "preocupado", {1: "RRRKKKKDKKRRR", 2: ".RRRRKKDRRRR.", 4: ".RKWVWRWVWKR."}),
+    (0, "desesperado", {4: ".RKPWWRWWPKR.", 5: "R.KWPWYWPWK.R", 6: "..KPWYYYWPK..",
+                        7: "...DKOOOKD..."}),
+]
 MASCOTES = {"cabeca": CABECA, "corpo": CORPO}
 CORES = {"R": 160, "K": 236, "W": 255, "Y": 214, "O": 172, "S": 253, "s": 243,
-         "T": 250, "e": 255, "p": 16}
+         "T": 250, "P": 16, "G": 34, "V": 196,
+         "L": 244, "H": 211, "M": 88, "D": 75}
 # Caracteres que ocupam a célula inteira (dois pixels): (texto, cor, cor de fundo)
 CELULAS = {
     "1": ("P", 16, 250), "2": ("E", 16, 250), "3": ("N", 16, 250),
@@ -224,6 +235,21 @@ def mascote_escolhido():
         return CABECA
 
 
+def desenho_do_mascote(livre):
+    if livre < 1:
+        return DORMINDO  # o uso de alguma janela acabou
+    rosto = next(linhas for minimo, _, linhas in EXPRESSOES if livre > minimo)
+    return [rosto.get(i, linha) for i, linha in enumerate(mascote_escolhido())]
+
+
+def mostrar_expressoes():
+    minimos = [100] + [minimo for minimo, _, _ in EXPRESSOES]
+    for maximo, (minimo, nome, _) in zip(minimos, EXPRESSOES):
+        faixa = f"de {minimo}% a {maximo}% livre" if minimo else f"até {maximo}% livre"
+        print("\n" + "\n".join(ao_lado(maximo, [nome, faixa])))
+    print("\n" + "\n".join(ao_lado(0, ["dormindo", "o uso acabou"])) + "\n")
+
+
 def escolher_mascote(nome):
     nome = nome.lower().replace("ç", "c")
     if nome not in MASCOTES:
@@ -238,7 +264,7 @@ def escolher_mascote(nome):
 def ao_lado(livre, textos):
     """Junta o mascote e os textos, centralizando os textos na vertical."""
     desenho = mascote(livre)
-    largura = len((DORMINDO if livre < 1 else mascote_escolhido())[0])
+    largura = len(desenho_do_mascote(livre)[0])
     textos = [""] * ((len(desenho) - len(textos)) // 2) + textos
     altura = max(len(desenho), len(textos))
     desenho = desenho + [" " * largura] * (altura - len(desenho))
@@ -248,12 +274,7 @@ def ao_lado(livre, textos):
 
 def mascote(livre):
     """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
-    if livre <= 20:
-        olhos = {"b": 255, "o": 196, "c": 255}  # alerta
-    else:
-        olhos = {"b": 255, "o": 34, "c": 255}
-    cores = CORES | olhos
-    pixels = DORMINDO if livre < 1 else mascote_escolhido()
+    pixels = desenho_do_mascote(livre)
     linhas = []
     for cima, baixo in zip(pixels[::2], pixels[1::2]):
         linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
@@ -262,7 +283,7 @@ def mascote(livre):
                 texto, frente, fundo = CELULAS[a]
                 linha += f"\033[38;5;{frente}{f';48;5;{fundo};1' if fundo else ''}m{texto}\033[0m"
                 continue
-            a, b = cores.get(a), cores.get(b)
+            a, b = CORES.get(a), CORES.get(b)
             if a and b:
                 linha += f"\033[38;5;{a};48;5;{b}m▀\033[0m"
             elif a or b:
@@ -344,6 +365,8 @@ def painel():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--status"]:
         linha_de_status()
+    elif sys.argv[1:] == ["--expressoes"]:
+        mostrar_expressoes()
     elif len(sys.argv) == 3 and sys.argv[1] == "--mascote":
         sys.exit(escolher_mascote(sys.argv[2]))
     elif sys.argv[1:]:
