@@ -4,13 +4,15 @@
 
 ![O Pen Pen anda até a geladeira, joga coisas para fora, reage a elas e, no fim, acha a cerveja](imagens/geladeira.gif)
 
-Todo mundo lembra dos EVAs, dos Anjos e do Shinji repetindo que não podia fugir. Eu
+Todo mundo lembra dos EVAs, dos Anjos e do Shinji repetindo que não podia fugir. Bom eu
 lembro também do pinguim.
 
 Enquanto a humanidade decidia se merecia continuar existindo, o Pen Pen saía do
 banho, abria uma cerveja e voltava para a geladeira dele. Sem sincronização, sem
 trauma, sem Instrumentalidade. Talvez fosse o único naquele apartamento que já
 tinha entendido tudo.
+<img width="1000" height="636" alt="image" src="https://github.com/user-attachments/assets/a5d977f3-576d-47ee-b181-a34e987e20de" />
+
 
 O **penpen-zzz** traz esse pinguim para o terminal. Ele mostra quanto uso ainda resta
 nos seus planos de IA e sente cada token junto com você. Com o plano cheio, veste os
