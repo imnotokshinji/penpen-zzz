@@ -2,6 +2,8 @@
 """Mostra quanto uso ainda resta nos planos do Claude e do ChatGPT (Codex).
 
   uso            painel no terminal, com os últimos dados recebidos
+  uso --mascote cabeca|corpo
+                 escolhe o desenho do painel e do rodapé
   uso --status   modo linha de status (o Claude Code envia um JSON pela entrada padrão)
 
 Os dados vêm do próprio Claude Code e dos registros locais do Codex CLI;
@@ -17,19 +19,32 @@ from pathlib import Path
 
 ARQUIVO = Path(os.environ.get("USO_CACHE", Path.home() / ".cache/uso-claude.json"))
 JANELAS = [("five_hour", "5 horas", "5h"), ("seven_day", "7 dias", "7d")]
+CONFIG = Path(os.environ.get("USO_CONFIG", Path.home() / ".config/uso-ia.json"))
 CODEX = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
-# Pen Pen em pixel art: cada letra é um pixel; "o" e "b" formam os olhos.
-PINGUIM = [
-    ".R.R.R.",
-    "..RRR..",
-    ".KKKKK.",
-    "KbbKbbK",
-    "KboKobK",
-    "KKYYYKK",
+# Pen Pen em pixel art: cada letra é um pixel. Nos olhos, "b" e "o" são a metade
+# de cima (branco e íris); "c" e "p", a de baixo (branco e pupila).
+CABECA = [
+    ".R..R..R.",
+    ".RR.R.RR.",
+    "..KRRRK..",
+    ".KKKKKKK.",
+    "KbobKbobK",
+    "KcpcKcpcK",
+    "KWWYYYWWK",
+    ".KKOOOKK.",
 ]
-CORES = {"R": 196, "K": 61, "W": 255, "Y": 220}
+CORPO = [f".{linha}." for linha in CABECA] + [
+    ".KKWWWWWKK.",
+    "KKWWWWWWWKK",
+    "KKWWWWWWWKK",
+    "K.KWWWWWK.K",
+    "...KKKKK...",
+    "..YYY.YYY..",
+]
+MASCOTES = {"cabeca": CABECA, "corpo": CORPO}
+CORES = {"R": 160, "K": 60, "W": 255, "Y": 220, "O": 172, "p": 16}
 
 
 def ler():
@@ -145,17 +160,48 @@ def barra(livre, largura):
     return "█" * cheios + "░" * (largura - cheios)
 
 
+def mascote_escolhido():
+    try:
+        return MASCOTES[json.loads(CONFIG.read_text())["mascote"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return CABECA
+
+
+def escolher_mascote(nome):
+    nome = nome.lower().replace("ç", "c")
+    if nome not in MASCOTES:
+        print(f"Mascote desconhecido. Opções: {', '.join(MASCOTES)}", file=sys.stderr)
+        return 2
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps({"mascote": nome}) + "\n")
+    print(f"Mascote escolhido: {nome}")
+    return 0
+
+
+def ao_lado(desenho, textos):
+    """Junta o desenho e os textos, centralizando os textos na vertical."""
+    if not desenho:
+        return textos
+    largura = len(mascote_escolhido()[0])
+    textos = [""] * ((len(desenho) - len(textos)) // 2) + textos
+    altura = max(len(desenho), len(textos))
+    desenho = desenho + [" " * largura] * (altura - len(desenho))
+    textos = textos + [""] * (altura - len(textos))
+    return [f"{d}  {t}".rstrip() for d, t in zip(desenho, textos)]
+
+
 def mascote(livre):
     """Linhas do pinguim; cada caractere "▀" ou "▄" junta dois pixels verticais."""
     if livre <= 5:
-        olhos = {"b": 61, "o": 16}  # dormindo
+        olhos = {"b": 60, "o": 60, "c": 103, "p": 103}  # dormindo
     elif livre <= 20:
-        olhos = {"b": 255, "o": 196}  # alerta
+        olhos = {"b": 255, "o": 196, "c": 255}  # alerta
     else:
-        olhos = {"b": 255, "o": 28}
+        olhos = {"b": 255, "o": 34, "c": 255}
     cores = CORES | olhos
+    pixels = mascote_escolhido()
     linhas = []
-    for cima, baixo in zip(PINGUIM[::2], PINGUIM[1::2]):
+    for cima, baixo in zip(pixels[::2], pixels[1::2]):
         linha = "\033[0m"  # evita que os espaços iniciais sejam cortados
         for a, b in zip(cima, baixo):
             a, b = cores.get(a), cores.get(b)
@@ -193,9 +239,7 @@ def linha_de_status():
             texto += f" (renova em {duracao(renova - time.time())})"
         textos.append(texto)
     textos = textos or ["Uso do plano: aguardando a primeira resposta"]
-    ao_lado = ["", *textos, ""]
-    for desenho, texto in zip(mascote(menor), ao_lado):
-        print(f"{desenho}  {texto}".rstrip())
+    print("\n".join(ao_lado(mascote(menor), textos)))
 
 
 def painel():
@@ -228,9 +272,8 @@ def painel():
     menor = min(livre for _, linhas, _ in servicos for _, livre, _ in linhas)
     desenho = mascote(menor) if colorir else []
     print()
-    for i in range(max(len(textos), len(desenho))):
-        lado = (desenho[i] if i < len(desenho) else " " * 7) + "  " if desenho else ""
-        print(f"  {lado}{textos[i] if i < len(textos) else ''}".rstrip())
+    for linha in ao_lado(desenho, textos):
+        print(f"  {linha}")
     print()
     return 0
 
@@ -238,6 +281,8 @@ def painel():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--status"]:
         linha_de_status()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--mascote":
+        sys.exit(escolher_mascote(sys.argv[2]))
     elif sys.argv[1:]:
         print(__doc__.strip())
     else:

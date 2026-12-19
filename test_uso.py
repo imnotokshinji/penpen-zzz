@@ -17,6 +17,7 @@ class TesteUso(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
         self.env = {**os.environ, "USO_CACHE": str(self.pasta / "cache.json"),
+                    "USO_CONFIG": str(self.pasta / "config/uso.json"),
                     "CODEX_HOME": str(self.pasta / "codex")}
 
     def rodar(self, *args, entrada=""):
@@ -74,6 +75,17 @@ class TesteUso(unittest.TestCase):
         saida = self.rodar().stdout
         self.assertIn("50% livre", saida)
         self.assertIn("30% livre", saida)
+
+    def test_escolha_do_mascote(self):
+        def altura():
+            return len(self.rodar("--status", entrada=self.claude("A", 50)).stdout.splitlines())
+        self.assertEqual(altura(), 4)
+        self.assertEqual(self.rodar("--mascote", "corpo").returncode, 0)
+        self.assertEqual(altura(), 7)
+        self.assertEqual(self.rodar("--mascote", "gato").returncode, 2)
+        self.assertEqual(altura(), 7)
+        self.rodar("--mascote", "cabeça")
+        self.assertEqual(altura(), 4)
 
 
 if __name__ == "__main__":

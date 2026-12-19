@@ -46,6 +46,15 @@ Para os dados do Claude, acrescente isto ao `~/.claude/settings.json`:
 
 Depois, rode `uso`. Se o Codex usa outra pasta, defina `CODEX_HOME`.
 
+## Mascote
+
+```sh
+uso --mascote corpo    # corpo inteiro, 7 linhas
+uso --mascote cabeca   # só a cabeça, 4 linhas (padrão)
+```
+
+A escolha vale para o painel e para o rodapé e fica em `~/.config/uso-ia.json`.
+
 ## Testes
 
 ```sh
